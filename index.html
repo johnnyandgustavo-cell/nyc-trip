@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Train or bike</title>
+<meta name="description" content="Live NYC subway and Citi Bike trip planner: which train to take, when you'll arrive, and whether a Citi Bike or e-bike is faster and what it costs.">
+<meta name="theme-color" content="#0b0c0e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f2,#0b0c0e);--card:light-dark(#fff,#16181b);--ink:light-dark(#0b0c0e,#f2f2f0);--mute:light-dark(#5c6066,#9a9fa6);--line:light-dark(#e2e2de,#2a2d31);--sign:#0b0c0e;--signink:#fff;--acc:#0a7cff;--bike:#0a7cff;--ebike:#00b2a9;--walk:light-dark(#8b9097,#7a8088)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.big{font-family:"Inter Tight",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:max(16px,4vw)}
+header{background:var(--sign);color:var(--signink);padding-top:max(14px,env(safe-area-inset-top))}
+.top{display:flex;align-items:center;gap:12px;justify-content:space-between;padding-block:6px 14px;border-bottom:1px solid #2b2e33}
+.top h1{font-size:20px;font-weight:800;display:flex;align-items:center;gap:10px}
+.mark{display:inline-flex;gap:3px}
+.mark i{width:12px;height:12px;border-radius:50%;display:block}
+#live{font-size:13px;color:#b9bec5;display:flex;align-items:center;gap:7px;white-space:nowrap}
+#live b{width:8px;height:8px;border-radius:50%;background:#6b7078}
+#live.on b{background:#33d17a;box-shadow:0 0 0 4px #33d17a33}
+#live.err b{background:#ff4d3d}
+form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;padding-block:16px 20px}
+.field{position:relative;display:flex;align-items:center;background:#1c1f23;border:1px solid #33373d;border-radius:12px}
+.field label{padding-left:14px;font-size:13px;color:#9aa0a8;width:48px;flex:none}
+.field input{flex:1;background:none;border:0;padding:13px 10px 13px 0;font-size:16px;color:#fff;min-height:48px}
+.field input::placeholder{color:#6f757d}
+.field input:focus{outline:none}
+.field:focus-within{border-color:#fff}
+.ico{flex:none;width:44px;height:44px;margin-right:2px;border:0;background:none;border-radius:10px;display:grid;place-items:center;color:#cfd3d8}
+.ico:hover{background:#2a2e33}
+.ico.busy svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#go{background:#fff;color:#0b0c0e;border:0;border-radius:12px;padding:0 22px;font-weight:700;min-height:50px;font-family:"Inter Tight",sans-serif;font-size:17px}
+#go:hover{background:#dfe3e8}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#1c1f23;border:1px solid #33373d;border-radius:12px;list-style:none;margin:0;padding:6px;z-index:20;display:none;max-height:300px;overflow:auto}
+.sug.on{display:block}
+.sug li{padding:10px 12px;border-radius:8px;cursor:pointer;color:#e8eaed;font-size:15px}
+.sug li small{display:block;color:#8d939a;font-size:13px}
+.sug li[aria-selected=true],.sug li:hover{background:#2c3036}
+#recent{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:18px;margin-top:-6px}
+#recent button{background:none;border:1px solid #3a3e44;color:#cfd3d8;border-radius:99px;padding:6px 12px;font-size:13px;min-height:34px}
+#recent button:hover{border-color:#fff;color:#fff}
+@media(max-width:760px){form{grid-template-columns:minmax(0,1fr)}#go{min-height:52px}}
+
+/* hero */
+.hero{background:var(--sign);color:var(--signink);padding-bottom:clamp(24px,4vw,44px)}
+#verdict{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:end}
+@media(max-width:860px){#verdict{grid-template-columns:minmax(0,1fr)}}
+.kicker{font-size:15px;color:#aeb3ba;margin:0 0 10px}
+.headline{font-size:clamp(34px,5.4vw,56px);font-weight:800;display:flex;flex-wrap:wrap;align-items:center;gap:.25em .3em;letter-spacing:-.01em}
+.sub{font-size:17px;color:#d4d7db;margin:14px 0 0;max-width:62ch}
+.sub strong{color:#fff}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #2b2e33}
+.stats div{padding:14px 12px 4px 0}
+.stats div+div{padding-left:14px;border-left:1px solid #2b2e33}
+.stats span{display:block;font-size:13px;color:#9aa0a8}
+.stats b{display:block;font-family:"Inter Tight",sans-serif;font-size:clamp(28px,4vw,42px);font-weight:800;line-height:1.1;white-space:nowrap}
+.stats b small{font-size:.5em;font-weight:700;color:#aeb3ba;margin-left:2px}
+.bul{--c:#808183;--t:#fff;display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;background:var(--c);color:var(--t);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:700;font-size:1em;line-height:1;flex:none;vertical-align:middle}
+.bul.sm{width:28px;height:28px;font-size:17px}
+.bul.xs{width:22px;height:22px;font-size:13px}
+.bul.dia{border-radius:3px;transform:rotate(45deg) scale(.86)}
+.bul.dia>span{transform:rotate(-45deg)}
+.bul.wide{width:auto;padding:0 .35em;border-radius:99px;font-size:.6em}
+.bul.sm.wide{width:auto;font-size:13px;padding:0 8px}
+
+/* journey strip */
+.strip{margin-top:26px}
+.bar{display:flex;gap:3px;height:58px;align-items:stretch}
+.seg{flex-grow:var(--g);flex-basis:0;min-width:12px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600;overflow:hidden;white-space:nowrap;position:relative}
+.seg.walk{background:repeating-linear-gradient(90deg,#4a4f56 0 6px,transparent 6px 11px);background-size:11px 4px;background-repeat:repeat-x;background-position:center;color:#cfd3d8}
+.seg.walk span{background:var(--sign);padding:0 6px}
+.seg.wait{background:repeating-linear-gradient(135deg,#25282c 0 6px,#1b1d20 6px 12px);color:#aeb3ba;border:1px solid #33373d}
+.seg.ride{background:var(--c);color:var(--t)}
+.seg.ride .bul{border:2px solid #ffffffcc}
+.seg.bike{background:var(--bike);color:#fff}
+.seg.ebike{background:var(--ebike);color:#fff}
+.seg.dock{background:#2a2e33;color:#cfd3d8}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:#9aa0a8;margin-top:8px;gap:10px}
+.ticks b{color:#fff;font-weight:600}
+
+/* sections */
+main section{padding-block:clamp(26px,4vw,48px)}
+main section+section{border-top:1px solid var(--line)}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:6px}
+.lede{color:var(--mute);margin:0 0 22px;max-width:68ch}
+.cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+
+/* compare */
+.cmp{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) 92px;gap:14px;align-items:center}
+.row .nm{font-weight:600;display:flex;align-items:center;gap:8px;line-height:1.2}
+.row .nm small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.track{height:40px;background:light-dark(#ebebe7,#202327);border-radius:10px;position:relative;overflow:hidden}
+.fill{height:100%;border-radius:10px;display:flex;align-items:center;padding:0 12px;color:#fff;font-weight:700;font-family:"Inter Tight",sans-serif;font-size:17px;white-space:nowrap;min-width:fit-content}
+.row.best .fill{box-shadow:inset 0 0 0 3px light-dark(#0b0c0e,#fff)}
+.row .cost{text-align:right;font-family:"Inter Tight",sans-serif;font-weight:700;font-size:20px;line-height:1.1}
+.row .cost small{display:block;font-family:Inter,sans-serif;font-weight:400;font-size:13px;color:var(--mute)}
+.row.na .fill{background:none!important;color:var(--mute);font-weight:500;font-family:Inter,sans-serif;font-size:14px}
+.tag{display:inline-block;font-size:13px;font-weight:600;background:var(--ink);color:var(--bg);padding:2px 8px;border-radius:99px;margin-left:6px}
+@media(max-width:560px){.row{grid-template-columns:minmax(0,1fr) auto}.row .track{grid-column:1/-1;grid-row:2}}
+
+/* steps */
+ol.steps{list-style:none;margin:0;padding:0;position:relative}
+ol.steps li{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;padding:12px 0;align-items:start;position:relative}
+ol.steps li::before{content:"";position:absolute;left:27px;top:44px;bottom:-12px;width:3px;background:var(--lc,var(--line))}
+ol.steps li:last-child::before{display:none}
+ol.steps li.walk::before{background:repeating-linear-gradient(var(--walk) 0 4px,transparent 4px 9px)}
+.dot{width:56px;display:grid;place-items:center;position:relative;z-index:1}
+.dot .pin{width:22px;height:22px;border-radius:50%;border:4px solid var(--ink);background:var(--card)}
+.st b{display:block;font-weight:600}
+.st span{color:var(--mute);font-size:15px}
+.st .next{font-size:14px;margin-top:4px;color:var(--mute)}
+.st .next em{font-style:normal;color:var(--ink);font-weight:600}
+.tm{font-family:"Inter Tight",sans-serif;font-weight:700;font-size:17px;white-space:nowrap;text-align:right}
+.tm small{display:block;font-family:Inter;font-weight:400;font-size:13px;color:var(--mute)}
+
+/* alternatives */
+.alts{display:grid;gap:8px;margin-top:22px}
+.alt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;width:100%}
+.alt:hover{border-color:var(--ink)}
+.alt.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.alt .rs{display:flex;align-items:center;gap:4px}
+.alt .rs i{font-style:normal;color:var(--mute);font-size:13px}
+.alt .d{font-size:14px;color:var(--mute);line-height:1.3}
+.alt .d b{color:var(--ink);font-weight:600}
+.alt .a{font-family:"Inter Tight",sans-serif;font-weight:700;text-align:right;line-height:1.2}
+.alt .a small{display:block;font-family:Inter;font-weight:400;color:var(--mute);font-size:13px}
+
+/* board */
+.board{background:var(--sign);color:#fff;border-radius:16px;padding:6px 16px;overflow:hidden}
+.board h3{font-size:17px;font-weight:700;padding:12px 0 10px;border-bottom:1px solid #2b2e33;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.board h3 small{font-family:Inter;font-weight:400;color:#9aa0a8;font-size:13px;white-space:nowrap}
+.dep{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid #1f2226}
+.dep:last-child{border-bottom:0}
+.dep .to{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dep .to small{display:block;color:#9aa0a8;font-size:13px}
+.dep .mins{font-family:"Inter Tight",sans-serif;font-weight:800;font-size:22px;white-space:nowrap;text-align:right}
+.dep .mins small{font-size:13px;font-weight:600;color:#9aa0a8;margin-left:6px}
+.boards{display:grid;gap:16px}
+
+/* bike stations */
+.bikes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:560px){.bikes{grid-template-columns:minmax(0,1fr)}}
+.bk{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.bk span{font-size:13px;color:var(--mute)}
+.bk b{display:block;font-weight:600;margin:2px 0 8px;line-height:1.25}
+.bk .n{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mute)}
+.bk .n strong{font-family:"Inter Tight",sans-serif;font-size:24px;color:var(--ink);margin-right:4px}
+
+/* empty / messages */
+.empty{padding:28px 0 6px}
+.empty .headline{font-size:clamp(32px,5vw,52px)}
+.msg{background:light-dark(#fff4f2,#2a1513);border:1px solid light-dark(#ffcfc8,#5a2a24);color:light-dark(#7a1c10,#ffb4a8);border-radius:12px;padding:12px 14px;margin:0 0 16px;font-size:15px}
+.msg:empty{display:none}
+.hero .msg{background:#2a1513;border-color:#5a2a24;color:#ffb4a8}
+
+/* settings */
+details.set{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 16px}
+details.set summary{cursor:pointer;padding:14px 0;font-weight:600;min-height:44px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px;padding-bottom:16px}
+.grid label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.grid input,.grid select{font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:44px}
+.seg2{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg2 button{border:0;background:none;padding:8px 14px;min-height:40px;font-size:14px}
+.seg2 button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+footer{color:var(--mute);font-size:13px;padding-block:24px 40px;border-top:1px solid var(--line)}
+footer a{color:inherit}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1><span class="mark" aria-hidden="true"><i style="background:#ee352e"></i><i style="background:#fccc0a"></i><i style="background:#0039a6"></i><i style="background:#0a7cff"></i></span>Train or bike</h1>
+      <div id="live"><b></b><span id="liveTxt">Connecting…</span></div>
+    </div>
+    <form id="f" autocomplete="off">
+      <div class="field">
+        <label for="from">From</label>
+        <input id="from" placeholder="Current location" enterkeyhint="next">
+        <button type="button" class="ico" id="loc" aria-label="Use my location" title="Use my location"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
+        <ul class="sug" id="fromSug" role="listbox"></ul>
+      </div>
+      <div class="field">
+        <label for="to">To</label>
+        <input id="to" placeholder="Address, place or neighborhood" enterkeyhint="go">
+        <ul class="sug" id="toSug" role="listbox"></ul>
+      </div>
+      <button id="go" type="submit">Plan trip</button>
+    </form>
+    <div id="recent"></div>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <p class="msg" id="err" role="alert"></p>
+    <div id="verdict">
+      <div class="empty">
+        <p class="kicker">Live subway arrivals and Citi Bike docks</p>
+        <div class="headline">Where to?</div>
+        <p class="sub">Share your location and type a destination. You'll get the train to take, when to leave, when you'll arrive, and whether a Citi Bike or e-bike would get you there faster, with the fare.</p>
+      </div>
+    </div>
+    <div id="strip"></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <section id="cmpSec" hidden>
+    <h2 id="cmpH">Every way there, door to door</h2>
+    <p class="lede">Total time includes walking to the station or dock, waiting for the train, and the walk at the end. Bike times assume typical city riding speed.</p>
+    <div class="cmp" id="cmp"></div>
+  </section>
+
+  <section id="planSec" hidden>
+    <div class="cols">
+      <div>
+        <h2>Step by step</h2>
+        <p class="lede" id="planLede"></p>
+        <ol class="steps" id="steps"></ol>
+        <div class="alts" id="alts"></div>
+      </div>
+      <div>
+        <h2>Live departures</h2>
+        <p class="lede">Next trains at the stations near you, from the MTA's real-time feed.</p>
+        <div class="boards" id="boards"></div>
+        <h2 style="margin-top:32px">Citi Bike docks</h2>
+        <p class="lede">Nearest stations with a bike to take and a dock to return it to.</p>
+        <div class="bikes" id="bikes"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <details class="set" id="setBox">
+      <summary>Settings: Citi Bike plan, prices, walking pace</summary>
+      <div style="padding-bottom:12px">
+        <div class="seg2" role="group" aria-label="Citi Bike plan">
+          <button type="button" data-plan="payg">Single ride</button>
+          <button type="button" data-plan="member">Annual member</button>
+        </div>
+      </div>
+      <div class="grid" id="prices"></div>
+      <p style="font-size:13px;color:var(--mute);margin:0 0 16px">Prices are approximate defaults and change from time to time; check citibikenyc.com/pricing and edit them here. Settings are saved on this device.</p>
+    </details>
+  </section>
+</main>
+<footer class="wrap">
+  Live data: MTA subway GTFS-realtime feeds, Citi Bike GBFS, NYC GeoSearch for addresses, MTA subway station list from data.ny.gov. Times are estimates: walking uses street distance (about 1.3× straight line), bikes ride at about 7.5 mph (classic) and 10 mph (e-bike), plus a minute each to undock and dock.
+</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('tob.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('tob.'+k,JSON.stringify(v))}catch{}}};
+
+/* ---------- settings ---------- */
+const DEF={plan:'payg',walk:1.3,fare:3.00,
+  payg:{unlock:4.79,incl:30,classicMin:0.36,ebikeMin:0.36},
+  member:{unlock:0,incl:45,classicMin:0.17,ebikeMin:0.24},
+  proxy:''};
+const S=Object.assign(structuredClone(DEF),store.get('set',{}));
+S.payg=Object.assign({},DEF.payg,S.payg);S.member=Object.assign({},DEF.member,S.member);
+const saveS=()=>{store.set('set',S);renderPrices();if(plan)render()};
+const PF=[['unlock','Unlock fee ($)'],['incl','Classic minutes included'],['classicMin','Classic, per extra minute ($)'],['ebikeMin','E-bike, per minute ($)']];
+function renderPrices(){
+  document.querySelectorAll('[data-plan]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.plan===S.plan));
+  const p=S[S.plan];
+  $('#prices').innerHTML=PF.map(([k,l])=>`<label>${l}<input type="number" step="0.01" min="0" id="p_${k}" data-k="${k}" value="${p[k]}"></label>`).join('')+
+  `<label>Subway fare ($)<input type="number" step="0.05" min="0" id="p_fare" data-g="fare" value="${S.fare}"></label>
+   <label>Walking pace<select id="p_walk" data-g="walk">${[[1.1,'Relaxed'],[1.3,'Normal'],[1.55,'Brisk']].map(([v,l])=>`<option value="${v}"${+S.walk===v?' selected':''}>${l}</option>`).join('')}</select></label>
+   <label>CORS proxy (only if feeds are blocked)<input id="p_proxy" data-g="proxy" placeholder="e.g. https://corsproxy.io/?url=" value="${esc(S.proxy)}"></label>`;
+}
+$('#setBox').addEventListener('click',e=>{const b=e.target.closest('[data-plan]');if(b){S.plan=b.dataset.plan;saveS()}});
+$('#prices').addEventListener('change',e=>{const t=e.target;if(t.dataset.k)S[S.plan][t.dataset.k]=+t.value||0;else if(t.dataset.g==='proxy')S.proxy=t.value.trim();else if(t.dataset.g)S[t.dataset.g]=+t.value||0;saveS();if(t.dataset.g==='proxy')refresh(true)});
+renderPrices();
+
+/* ---------- geo helpers ---------- */
+const R2=Math.PI/180;
+const dist=(a,b)=>{const dLat=(b.lat-a.lat)*R2,dLon=(b.lon-a.lon)*R2,x=Math.sin(dLat/2)**2+Math.cos(a.lat*R2)*Math.cos(b.lat*R2)*Math.sin(dLon/2)**2;return 12742000*Math.asin(Math.sqrt(x))};
+const STREET=1.3;
+const walkSec=m=>m*STREET/S.walk;
+const now=()=>Date.now()/1000;
+const fmtT=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const mins=s=>Math.max(0,Math.round(s/60));
+const money=v=>'$'+v.toFixed(2);
+const prox=u=>!S.proxy?u:S.proxy.includes('{url}')?S.proxy.replace('{url}',encodeURIComponent(u)):S.proxy+encodeURIComponent(u);
+
+/* ---------- route styling ---------- */
+const RC={'1':'#EE352E','2':'#EE352E','3':'#EE352E','4':'#00933C','5':'#00933C','6':'#00933C','7':'#B933AD',A:'#0039A6',C:'#0039A6',E:'#0039A6',B:'#FF6319',D:'#FF6319',F:'#FF6319',M:'#FF6319',G:'#6CBE45',J:'#996633',Z:'#996633',L:'#A7A9AC',N:'#FCCC0A',Q:'#FCCC0A',R:'#FCCC0A',W:'#FCCC0A',S:'#808183',SI:'#1D2F6F'};
+function rinfo(r){
+  let lab=r,dia=false;
+  if(/^[0-9A-Z]X$/.test(r)){lab=r[0];dia=true}
+  if(r==='GS'||r==='FS'||r==='H')lab='S';
+  if(r==='SI'||r==='SS')lab='SIR';
+  const key=lab==='SIR'?'SI':lab;
+  const c=RC[key]||'#808183';
+  return{lab,dia,c,t:'NQRW'.includes(key)&&key.length===1?'#000':'#fff'};
+}
+function bullet(r,cls=''){const i=rinfo(r);return `<span class="bul ${cls}${i.dia?' dia':''}${i.lab.length>2?' wide':''}" style="--c:${i.c};--t:${i.t}"><span>${esc(i.lab)}</span></span>`}
+
+/* ---------- protobuf (GTFS-realtime) ---------- */
+const td=new TextDecoder();
+function pb(u,s,e,cb){
+  let p=s;
+  const vi=()=>{let x=0,m=1,b;do{b=u[p++];x+=(b&127)*m;m*=128}while(b&128&&p<e+1);return x};
+  while(p<e){
+    const k=vi(),f=Math.floor(k/8),w=k&7;
+    if(w===0)cb(f,0,vi());
+    else if(w===2){const l=vi(),a=p;p+=l;cb(f,2,a,p)}
+    else if(w===1)p+=8;
+    else if(w===5)p+=4;
+    else break;
+  }
+}
+const str=(u,a,b)=>td.decode(u.subarray(a,b));
+function decodeFeed(buf){
+  const u=new Uint8Array(buf),trips=[];let ts=0;
+  pb(u,0,u.length,(f,w,a,b)=>{
+    if(f===1&&w===2)pb(u,a,b,(f2,w2,x)=>{if(f2===3&&w2===0)ts=x});
+    if(f!==2||w!==2)return;
+    pb(u,a,b,(f2,w2,a2,b2)=>{
+      if(f2!==3||w2!==2)return;
+      const tr={id:'',route:'',st:[]};
+      pb(u,a2,b2,(f3,w3,a3,b3)=>{
+        if(w3!==2)return;
+        if(f3===1)pb(u,a3,b3,(f4,w4,a4,b4)=>{if(w4!==2)return;if(f4===1)tr.id=str(u,a4,b4);else if(f4===5)tr.route=str(u,a4,b4)});
+        else if(f3===2){
+          let sid='',arr=0,dep=0;
+          pb(u,a3,b3,(f4,w4,a4,b4)=>{
+            if(w4!==2)return;
+            if(f4===4)sid=str(u,a4,b4);
+            else if(f4===2||f4===3){let t=0;pb(u,a4,b4,(f5,w5,v)=>{if(f5===2&&w5===0)t=v});if(f4===2)arr=t;else dep=t}
+          });
+          if(sid&&(arr||dep))tr.st.push({sid,s:sid.replace(/[NS]$/,''),dir:sid.slice(-1),a:arr||dep,d:dep||arr});
+        }
+      });
+      if(tr.st.length)trips.push(tr);
+    });
+  });
+  return{ts,trips};
+}
+
+/* ---------- data sources ---------- */
+const MTA='https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs';
+const FEEDS=['','-ace','-bdfm','-g','-jz','-nqrw','-l','-si'];
+const GBFS='https://gbfs.citibikenyc.com/gbfs/en/';
+const GEO='https://geosearch.planninglabs.nyc/v2/';
+const STN='https://data.ny.gov/resource/39hk-dx4f.json?$limit=2000';
+
+let stations=null,stById={},complexes={},trips=[],feedTs=0,bikeInfo=null,bikeStat={},bikeTs=0;
+let origin=null,dest=null,plan=null,sel=0,lastErr=[];
+
+async function getJSON(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(r.status+' '+u);return r.json()}
+
+async function loadStations(){
+  const c=store.get('stn',null);
+  if(c&&c.v===2&&Date.now()-c.at<7*864e5)stations=c.d;
+  else{
+    const raw=await getJSON(STN);
+    stations=raw.map(r=>({id:r.gtfs_stop_id,name:r.stop_name,lat:+(r.gtfs_latitude??r.latitude),lon:+(r.gtfs_longitude??r.longitude),cx:r.complex_id||r.station_id||r.gtfs_stop_id,routes:(r.daytime_routes||'').split(/\s+/).filter(Boolean),n:r.north_direction_label||'',s:r.south_direction_label||''})).filter(s=>s.id&&isFinite(s.lat)&&s.lat);
+    store.set('stn',{v:2,at:Date.now(),d:stations});
+  }
+  stById={};complexes={};
+  for(const s of stations){stById[s.id]=s;(complexes[s.cx]||=[]).push(s.id)}
+}
+async function loadFeeds(){
+  const res=await Promise.allSettled(FEEDS.map(f=>fetch(prox(MTA+f)).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()})));
+  const all=[];let ok=0,ts=0;
+  res.forEach(r=>{if(r.status==='fulfilled'){try{const d=decodeFeed(r.value);all.push(...d.trips);ts=Math.max(ts,d.ts);ok++}catch(e){}}});
+  if(!ok)throw new Error('subway');
+  const t0=now()-120;
+  trips=all.map(t=>({...t,st:t.st.filter(x=>x.d>=t0).sort((a,b)=>a.a-b.a)})).filter(t=>t.st.length);
+  feedTs=ts||now();
+  return ok<FEEDS.length?`${FEEDS.length-ok} of ${FEEDS.length} subway feeds didn't load`:'';
+}
+async function loadBikes(){
+  if(!bikeInfo){
+    const c=store.get('bki',null);
+    if(c&&Date.now()-c.at<864e5)bikeInfo=c.d;
+    else{
+      const j=await getJSON(prox(GBFS+'station_information.json'));
+      bikeInfo=j.data.stations.map(s=>[s.station_id,s.name,+s.lat.toFixed(6),+s.lon.toFixed(6)]);
+      store.set('bki',{at:Date.now(),d:bikeInfo});
+    }
+  }
+  const j=await getJSON(prox(GBFS+'station_status.json'));
+  bikeStat={};
+  for(const s of j.data.stations){
+    const e=s.num_ebikes_available||0;
+    bikeStat[s.station_id]={c:Math.max(0,(s.num_bikes_available||0)-e),e,d:s.num_docks_available||0,rent:s.is_renting!==0&&s.is_renting!==false,ret:s.is_returning!==0&&s.is_returning!==false};
+  }
+  bikeTs=j.last_updated||now();
+}
+
+/* ---------- geocoding ---------- */
+async function geocode(q){
+  const m=q.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/);
+  if(m)return{lat:+m[1],lon:+m[2],label:q.trim()};
+  const j=await getJSON(GEO+'search?size=1&text='+encodeURIComponent(q));
+  const f=j.features?.[0];
+  if(!f)throw new Error('notfound');
+  return{lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],label:f.properties.name||f.properties.label||q};
+}
+async function reverse(p){
+  try{const j=await getJSON(`${GEO}reverse?size=1&point.lat=${p.lat}&point.lon=${p.lon}`);const f=j.features?.[0];return f?.properties?.name||f?.properties?.label||''}catch{return ''}
+}
+function suggest(inp,list,onPick){
+  let items=[],idx=-1,tm;
+  const show=()=>{list.innerHTML=items.map((f,i)=>`<li role="option" data-i="${i}" aria-selected="${i===idx}">${esc(f.properties.name||f.properties.label)}<small>${esc([f.properties.neighbourhood,f.properties.borough].filter(Boolean).join(', '))}</small></li>`).join('');list.classList.toggle('on',items.length>0)};
+  const hide=()=>{list.classList.remove('on');idx=-1};
+  const pick=i=>{const f=items[i];if(!f)return;inp.value=f.properties.label;hide();onPick({lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],label:f.properties.name||f.properties.label,q:inp.value})};
+  inp.addEventListener('input',()=>{
+    clearTimeout(tm);const q=inp.value.trim();
+    if(q.length<3){items=[];hide();return}
+    tm=setTimeout(async()=>{try{const j=await getJSON(GEO+'autocomplete?size=6&text='+encodeURIComponent(q));if(inp.value.trim()!==q)return;items=j.features||[];idx=-1;show()}catch{}},220);
+  });
+  inp.addEventListener('keydown',e=>{
+    if(!list.classList.contains('on'))return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();idx=(idx+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;show()}
+    else if(e.key==='Enter'&&idx>=0){e.preventDefault();pick(idx)}
+    else if(e.key==='Escape')hide();
+  });
+  list.addEventListener('mousedown',e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(+li.dataset.i)}});
+  inp.addEventListener('blur',()=>setTimeout(hide,120));
+}
+
+/* ---------- routing ---------- */
+const ENTER=90,EXIT=60,XFER_SAME=120,XFER_CX=240,MAXWALK=1500;
+function near(p,max=MAXWALK,lim=14){
+  return stations.map(s=>({s,m:dist(p,s)})).filter(x=>x.m<=max).sort((a,b)=>a.m-b.m).slice(0,lim);
+}
+function route(){
+  const T=now();
+  const acc={},egr={};
+  for(const {s,m} of near(origin))acc[s.id]=walkSec(m);
+  for(const {s,m} of near(dest))egr[s.id]=walkSec(m);
+  const L0={};for(const k in acc)L0[k]=T+acc[k]+ENTER;
+  const opts=[];
+
+  /* direct trains: every trip that passes an access stop then an egress stop */
+  const groups={};
+  for(const tr of trips){
+    let best=null;
+    for(let i=0;i<tr.st.length;i++){
+      const b=tr.st[i];if(L0[b.s]===undefined||L0[b.s]>b.d)continue;
+      for(let j=i+1;j<tr.st.length;j++){
+        const a=tr.st[j];if(egr[a.s]===undefined||a.s===b.s)continue;
+        const arr=a.a+EXIT+egr[a.s];
+        if(!best||arr<best.arr)best={arr,legs:[{tr,i,j}]};
+      }
+    }
+    if(best){
+      const l=best.legs[0],key=tr.route+'|'+tr.st[l.i].sid+'|'+tr.st[l.j].s;
+      (groups[key]||=[]).push(best);
+    }
+  }
+  for(const k in groups){const g=groups[k].sort((a,b)=>a.arr-b.arr);opts.push({...g[0],later:g.slice(1,4)})}
+
+  /* one transfer (two-round RAPTOR on live trips) */
+  const b1={};
+  for(const tr of trips){
+    let bi=-1;
+    for(let i=0;i<tr.st.length;i++){
+      const x=tr.st[i];
+      if(bi>=0&&x.s!==tr.st[bi].s&&(!b1[x.s]||x.a<b1[x.s].t))b1[x.s]={t:x.a,tr,i:bi,j:i};
+      if(bi<0&&L0[x.s]!==undefined&&L0[x.s]<=x.d)bi=i;
+    }
+  }
+  const L1={};
+  for(const s in b1){
+    const st=stById[s];const sib=st?complexes[st.cx]:[s];
+    for(const s2 of sib){const t=b1[s].t+(s2===s?XFER_SAME:XFER_CX);if(!L1[s2]||t<L1[s2].t)L1[s2]={t,from:s}}
+  }
+  const b2={};
+  for(const tr of trips){
+    let bi=-1;
+    for(let i=0;i<tr.st.length;i++){
+      const x=tr.st[i];
+      if(bi>=0&&x.s!==tr.st[bi].s&&egr[x.s]!==undefined&&(!b2[x.s]||x.a<b2[x.s].t))b2[x.s]={t:x.a,tr,i:bi,j:i};
+      if(bi<0){const l=L1[x.s];if(l&&l.t<=x.d&&b1[l.from].tr.route!==tr.route)bi=i}
+    }
+  }
+  for(const e in b2){
+    const leg2=b2[e],l1=L1[leg2.tr.st[leg2.i].s],leg1=b1[l1.from];
+    opts.push({arr:leg2.t+EXIT+egr[e],legs:[leg1,leg2],later:[]});
+  }
+
+  opts.forEach(o=>{
+    const f=o.legs[0];o.board=f.tr.st[f.i].d;o.leave=o.board-ENTER-acc[f.tr.st[f.i].s];
+    o.walk0=acc[f.tr.st[f.i].s];const z=o.legs.at(-1);o.walk1=egr[z.tr.st[z.j].s];
+    o.sig=o.legs.map(l=>l.tr.route+l.tr.st[l.i].s).join('>');
+    o.score=o.arr+(o.legs.length-1)*180; /* a transfer must save 3+ min to win */
+  });
+  const seen=new Set(),out=[];
+  for(const o of opts.sort((a,b)=>a.score-b.score)){
+    const k=o.legs.map(l=>rinfo(l.tr.route).lab+l.tr.st[l.i].s).join('>');
+    if(seen.has(k))continue;seen.add(k);out.push(o);
+    if(out.length>=5)break;
+  }
+  return{T,acc,egr,opts:out};
+}
+function bikePlan(T){
+  if(!bikeInfo)return null;
+  const all=bikeInfo.map(([id,name,lat,lon])=>({id,name,lat,lon,st:bikeStat[id]})).filter(b=>b.st);
+  const from=all.map(b=>({...b,m:dist(origin,b)})).filter(b=>b.m<1200&&b.st.rent).sort((a,b)=>a.m-b.m);
+  const to=all.map(b=>({...b,m:dist(dest,b)})).filter(b=>b.m<1200&&b.st.ret&&b.st.d>0).sort((a,b)=>a.m-b.m);
+  const end=to[0];
+  const mk=(kind,speed)=>{
+    const st=from.find(b=>kind==='c'?b.st.c>0:b.st.e>0);
+    if(!st||!end||st.id===end.id)return{kind,na:!end?'No open docks near your destination':!st?`No ${kind==='c'?'classic bikes':'e-bikes'} nearby right now`:'Too close to bike'};
+    const ride=dist(st,end)*STREET/speed;
+    const w0=walkSec(st.m),w1=walkSec(end.m),total=w0+60+ride+60+w1;
+    const rm=Math.ceil((ride+120)/60),p=S[S.plan];
+    const cost=kind==='c'?p.unlock+Math.max(0,rm-p.incl)*p.classicMin:p.unlock+rm*p.ebikeMin;
+    return{kind,st,end,w0,w1,ride,total,arr:T+total,cost,rm};
+  };
+  return{c:mk('c',3.35),e:mk('e',4.5),from:from.slice(0,1),end};
+}
+
+/* ---------- render ---------- */
+const nm=id=>stById[id]?.name||id;
+const headsign=tr=>nm(tr.st.at(-1).s);
+function render(){
+  if(!origin||!dest||!stations)return;
+  const r=route(),T=r.T;
+  const bp=bikePlan(T);
+  const walkT=walkSec(dist(origin,dest));
+  plan={r,bp,walkT,T};
+  if(sel>=r.opts.length)sel=0;
+  const o=r.opts[sel];
+  const cands=[];
+  if(o)cands.push({k:'sub',arr:o.arr});
+  if(bp?.c&&!bp.c.na)cands.push({k:'c',arr:bp.c.arr});
+  if(bp?.e&&!bp.e.na)cands.push({k:'e',arr:bp.e.arr});
+  cands.push({k:'w',arr:T+walkT});
+  cands.sort((a,b)=>a.arr-b.arr);
+  const win=cands[0].k;
+
+  /* hero */
+  let h='';
+  if(o){
+    const f=o.legs[0],lv=o.leave-T;
+    const leaveTxt=lv<=30?'Leave now':`Leave in ${mins(lv)} min`;
+    const bikeDiff=win==='c'||win==='e'?Math.round((o.arr-cands[0].arr)/60):0;
+    h=`<div>
+      <p class="kicker">${win==='sub'?'Fastest way right now':win==='w'?'Walking is fastest, but if you ride':bikeDiff>0?`A Citi Bike ${win==='e'?'e-bike':'bike'} beats it by ${bikeDiff} min, but if you ride`:'Best train'}</p>
+      <div class="headline">Take the ${o.legs.map(l=>bullet(l.tr.route)).join('<span style="font-size:.6em;color:#9aa0a8">then</span>')}</div>
+      <p class="sub"><strong>${leaveTxt}.</strong> Walk ${mins(o.walk0)} min to <strong>${esc(nm(f.tr.st[f.i].s))}</strong> and catch the ${esc(dirLabel(f))} train toward ${esc(headsign(f.tr))}, departing <strong>${fmtT(f.tr.st[f.i].d)}</strong>${o.legs.length>1?`. Switch at ${esc(nm(o.legs[1].tr.st[o.legs[1].i].s))}`:''}.</p>
+    </div>
+    <div class="stats">
+      <div><span>Arrive</span><b>${fmtT(o.arr).replace(/\s?([AP]M)/i,'<small>$1</small>')}</b></div>
+      <div><span>Door to door</span><b>${mins(o.arr-T)}<small>min</small></b></div>
+      <div><span>Train in</span><b id="cd" data-t="${f.tr.st[f.i].d}">${mins(f.tr.st[f.i].d-T)}<small>min</small></b></div>
+    </div>`;
+  }else{
+    h=`<div><p class="kicker">No direct or one-transfer train found in the live feed</p><div class="headline">${win==='w'?'Walk it':'Take a Citi Bike'}</div>
+      <p class="sub">There's no subway station within about a mile of ${!Object.keys(r.acc).length?'your starting point':!Object.keys(r.egr).length?'your destination':'both ends with a train between them'}${trips.length?'':' (or the subway feed is unavailable)'}.</p></div>
+      <div class="stats"><div><span>Walk</span><b>${mins(walkT)}<small>min</small></b></div>${bp?.c&&!bp.c.na?`<div><span>Classic bike</span><b>${mins(bp.c.total)}<small>min</small></b></div>`:''}${bp?.e&&!bp.e.na?`<div><span>E-bike</span><b>${mins(bp.e.total)}<small>min</small></b></div>`:''}</div>`;
+  }
+  $('#verdict').innerHTML=h;
+  $('#strip').innerHTML=o?strip(o,T):'';
+
+  /* compare */
+  const maxT=Math.max(...cands.map(c=>c.arr-T),1);
+  const row=(k,name,sub,col,c)=>{
+    if(!c)return '';
+    if(c.na)return `<div class="row na"><div class="nm"><span>${name}<small>${sub}</small></span></div><div class="track"><div class="fill">${esc(c.na)}</div></div><div class="cost">—</div></div>`;
+    const t=c.arr-T;
+    return `<div class="row${win===k?' best':''}"><div class="nm"><span>${name}${win===k?'<span class="tag">Fastest</span>':''}<small>${sub}</small></span></div>
+      <div class="track"><div class="fill" style="width:${Math.max(18,t/maxT*100)}%;background:${col}">${mins(t)} min</div></div>
+      <div class="cost">${c.cost===0?'Free':money(c.cost)}<small>arr ${fmtT(c.arr)}</small></div></div>`;
+  };
+  const subCol=o?rinfo(o.legs[0].tr.route).c:'#808183';
+  $('#cmp').innerHTML=
+    row('sub','Subway',o?o.legs.map(l=>rinfo(l.tr.route).lab).join(' → ')+' train':'',subCol,o?{arr:o.arr,cost:S.fare}:{na:'No train route found'})+
+    row('c','Citi Bike','Classic, '+(S.plan==='member'?'member':'single ride'),'var(--bike)',bp?.c?(bp.c.na?bp.c:{arr:bp.c.arr,cost:bp.c.cost}):{na:'Citi Bike data unavailable'})+
+    row('e','Citi Bike e-bike',`about ${bp?.e?.rm||'—'} min on the bike`,'var(--ebike)',bp?.e?(bp.e.na?bp.e:{arr:bp.e.arr,cost:bp.e.cost}):{na:'Citi Bike data unavailable'})+
+    row('w','Walk',`${(dist(origin,dest)*STREET/1609).toFixed(1)} mi`,'var(--walk)',{arr:T+walkT,cost:0});
+  const sp=o&&cands.find(c=>c.k==='sub'),bb=cands.find(c=>c.k==='c'||c.k==='e');
+  $('#cmpH').textContent=!o?'Every way there, door to door':win==='sub'?(bb?`The train beats a Citi Bike by ${Math.round((bb.arr-sp.arr)/60)} min`:'The train is your fastest option'):win==='w'?'Walking is quickest for this one':`A Citi Bike ${win==='e'?'e-bike':'bike'} beats the train by ${Math.round((sp.arr-cands[0].arr)/60)} min`;
+  $('#cmpSec').hidden=false;
+
+  /* steps */
+  if(o){
+    $('#planLede').textContent=`${o.legs.length===1?'One train, no transfers':'One transfer'} · fare ${money(S.fare)} with OMNY.`;
+    const f=o.legs[0];
+    let s=`<li class="walk"><div class="dot"><span class="pin"></span></div><div class="st"><b>${esc(origin.label||'Your location')}</b><span>Walk ${mins(o.walk0)} min to ${esc(nm(f.tr.st[f.i].s))}</span></div><div class="tm">${fmtT(Math.max(T,o.leave))}<small>leave</small></div></li>`;
+    o.legs.forEach((l,ix)=>{
+      const b=l.tr.st[l.i],a=l.tr.st[l.j],ri=rinfo(l.tr.route);
+      const later=ix===0&&o.later?.length?`<div class="next">Next ${esc(ri.lab)} trains: ${o.later.map(x=>`<em>${fmtT(x.legs[0].tr.st[x.legs[0].i].d)}</em>`).join(', ')}</div>`:'';
+      s+=`<li style="--lc:${ri.c}"><div class="dot">${bullet(l.tr.route,'sm')}</div><div class="st"><b>${esc(nm(b.s))}</b><span>${esc(ri.lab)} train toward ${esc(headsign(l.tr))} (${esc(dirLabel(l))}) · ${l.j-l.i} stop${l.j-l.i>1?'s':''}, ${mins(a.a-b.d)} min</span>${later}</div><div class="tm">${fmtT(b.d)}<small>departs</small></div></li>`;
+      const nxt=o.legs[ix+1];
+      s+=`<li class="${nxt?'':'walk'}"><div class="dot"><span class="pin" style="border-color:${ri.c}"></span></div><div class="st"><b>${esc(nm(a.s))}</b><span>${nxt?(nxt.tr.st[nxt.i].s===a.s?'Change trains here':`Transfer to ${esc(nm(nxt.tr.st[nxt.i].s))} platform`)+`, ${mins(nxt.tr.st[nxt.i].d-a.a)} min to the next train`:`Get off, walk ${mins(o.walk1)} min`}</span></div><div class="tm">${fmtT(a.a)}<small>arrive</small></div></li>`;
+    });
+    s+=`<li><div class="dot"><span class="pin" style="background:var(--ink)"></span></div><div class="st"><b>${esc(dest.label)}</b><span>Destination</span></div><div class="tm">${fmtT(o.arr)}<small>arrive</small></div></li>`;
+    $('#steps').innerHTML=s;
+    $('#alts').innerHTML=r.opts.length>1?'<h3 style="font-size:17px;margin:8px 0 2px">Other trains</h3>'+r.opts.map((x,i)=>{
+      const fl=x.legs[0];
+      return `<button type="button" class="alt${i===sel?' on':''}" data-i="${i}"><span class="rs">${x.legs.map(l=>bullet(l.tr.route,'xs')).join('<i>›</i>')}</span><span class="d"><b>${esc(nm(fl.tr.st[fl.i].s))}</b> at ${fmtT(fl.tr.st[fl.i].d)}${x.legs.length>1?' · 1 transfer':''}</span><span class="a">${fmtT(x.arr)}<small>${mins(x.arr-T)} min</small></span></button>`}).join(''):'';
+  }else{$('#planLede').textContent='No train route found from the live feed.';$('#steps').innerHTML='';$('#alts').innerHTML=''}
+
+  /* boards */
+  const shown=new Set();let bh='';
+  for(const id of Object.keys(r.acc).slice(0,8)){
+    const st=stById[id];if(!st||shown.has(st.cx)||(shown.size&&r.acc[id]>720))continue;shown.add(st.cx);
+    const ids=new Set(complexes[st.cx]);
+    const deps=[];
+    for(const tr of trips)for(let i=0;i<tr.st.length-1;i++){const x=tr.st[i];if(ids.has(x.s)&&x.d>=T-20){deps.push({tr,x});break}}
+    if(!deps.length)continue;
+    const g={};
+    for(const d of deps.sort((a,b)=>a.x.d-b.x.d)){const k=d.tr.route+d.x.dir+headsign(d.tr);(g[k]||=[]).push(d)}
+    const rows=Object.values(g).sort((a,b)=>a[0].x.d-b[0].x.d).slice(0,6);
+    bh+=`<div class="board"><h3>${esc(st.name)}<small>${mins(r.acc[id])} min walk</small></h3>${rows.map(arr=>{const d=arr[0];const sx=stById[d.x.s];return `<div class="dep">${bullet(d.tr.route,'sm')}<div class="to">${esc(headsign(d.tr))}<small>${esc((d.x.dir==='N'?sx?.n:sx?.s)||(d.x.dir==='N'?'Northbound':'Southbound'))}</small></div><div class="mins">${arr.slice(0,3).map((a,i)=>i?`<small>${mins(a.x.d-T)}</small>`:(a.x.d-T<45?'Now':mins(a.x.d-T)+'<small style="margin:0 0 0 2px">min</small>')).join('')}</div></div>`}).join('')}</div>`;
+    if(shown.size>=2)break;
+  }
+  $('#boards').innerHTML=bh||`<p class="lede">${trips.length?'No departures found at stations near you.':'Subway feed unavailable.'}</p>`;
+
+  /* bike docks */
+  const card=(t,b,line)=>b?`<div class="bk"><span>${t} · ${mins(walkSec(b.m))} min walk</span><b>${esc(b.name)}</b><div class="n">${line}</div></div>`:'';
+  $('#bikes').innerHTML=bp?(
+    card('Pick up',bp.c.st||bp.e.st||bp.from[0],(()=>{const b=bp.c.st||bp.e.st||bp.from[0];return b?`<span><strong>${b.st.c}</strong>classic</span><span><strong>${b.st.e}</strong>e-bikes</span>`:''})())+
+    (bp.e.st&&bp.c.st&&bp.e.st.id!==bp.c.st.id?card('Nearest e-bike',bp.e.st,`<span><strong>${bp.e.st.st.e}</strong>e-bikes</span>`):'')+
+    card('Drop off',bp.end,bp.end?`<span><strong>${bp.end.st.d}</strong>open docks</span>`:'')
+  )||'<p class="lede">No Citi Bike stations near both ends.</p>':'<p class="lede">Citi Bike data unavailable.</p>';
+  $('#planSec').hidden=false;
+}
+function dirLabel(l){
+  const x=l.tr.st[l.i],s=stById[x.s];
+  const lab=x.dir==='N'?s?.n:s?.s;
+  return lab?lab.replace(/&/g,'and'):x.dir==='N'?'Northbound':'Southbound';
+}
+function strip(o,T){
+  const segs=[];
+  const lv=Math.max(T,o.leave);
+  segs.push({k:'walk',t:o.walk0+ENTER,txt:`${mins(o.walk0)}m`});
+  let t=lv+o.walk0+ENTER;
+  o.legs.forEach((l,ix)=>{
+    const b=l.tr.st[l.i],a=l.tr.st[l.j];
+    if(b.d-t>30)segs.push({k:'wait',t:b.d-t,txt:`${mins(b.d-t)}m`});
+    const ri=rinfo(l.tr.route);
+    segs.push({k:'ride',t:a.a-b.d,txt:`${bullet(l.tr.route,'xs')} ${mins(a.a-b.d)}m`,c:ri.c,tc:ri.t});
+    t=a.a;
+  });
+  segs.push({k:'walk',t:o.walk1+EXIT,txt:`${mins(o.walk1)}m`});
+  return `<div class="strip"><div class="bar">${segs.map(s=>`<div class="seg ${s.k}" style="--g:${Math.max(30,s.t)};${s.c?`--c:${s.c};--t:${s.tc}`:''}"><span>${s.txt}</span></div>`).join('')}</div>
+    <div class="ticks"><span>Leave <b>${fmtT(lv)}</b></span><span>Arrive <b>${fmtT(o.arr)}</b></span></div></div>`;
+}
+
+/* ---------- status + refresh ---------- */
+function status(){
+  const el=$('#live'),age=feedTs?Math.round(now()-feedTs):null;
+  el.className=lastErr.length&&!trips.length?'err':feedTs?'on':'';
+  $('#liveTxt').textContent=lastErr.length&&!trips.length?'Live data unavailable':age===null?'Connecting…':`Live · ${age<60?age+'s':Math.round(age/60)+' min'} ago`;
+  const cd=$('#cd');if(cd){const s=+cd.dataset.t-now();cd.innerHTML=s<45?'Now':`${mins(s)}<small>min</small>`}
+}
+let busy=false;
+async function refresh(force){
+  if(busy||(!force&&document.hidden))return;busy=true;
+  const errs=[];
+  try{if(!stations)await loadStations()}catch(e){errs.push('Couldn\'t load the subway station list (data.ny.gov).')}
+  const [f,b]=await Promise.allSettled([loadFeeds(),loadBikes()]);
+  if(f.status==='rejected')errs.push('Couldn\'t reach the MTA real-time feed. If this keeps happening, your browser may be blocking it: add a CORS proxy in Settings.');
+  else if(f.value)errs.push(f.value+'; some lines may be missing.');
+  if(b.status==='rejected')errs.push('Couldn\'t reach the Citi Bike feed.');
+  lastErr=errs;$('#err').textContent=errs.join(' ');
+  busy=false;status();render();
+}
+setInterval(status,1000);
+setInterval(()=>refresh(),30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+
+/* ---------- inputs ---------- */
+function locate(){
+  const btn=$('#loc');
+  if(!navigator.geolocation){$('#err').textContent='Location isn\'t available in this browser; type a starting address.';return}
+  btn.classList.add('busy');
+  navigator.geolocation.getCurrentPosition(async p=>{
+    btn.classList.remove('busy');
+    origin={lat:p.coords.latitude,lon:p.coords.longitude,label:'Your location'};
+    $('#from').value='';$('#from').placeholder='Current location';
+    reverse(origin).then(n=>{if(n&&origin.label==='Your location'){origin.label=n;$('#from').placeholder='Near '+n}});
+    if(dest)render();
+  },e=>{btn.classList.remove('busy');$('#err').textContent=e.code===1?'Location permission was denied. Allow it in your browser, or type a starting address.':'Couldn\'t get your location. Type a starting address.'},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+}
+$('#loc').addEventListener('click',locate);
+suggest($('#from'),$('#fromSug'),p=>{origin=p;if(dest)render()});
+suggest($('#to'),$('#toSug'),p=>{setDest(p)});
+function setDest(p){
+  dest=p;sel=0;
+  const rec=store.get('recent',[]).filter(r=>r.label!==p.label);rec.unshift(p);store.set('recent',rec.slice(0,5));
+  recent();
+  if(!origin){locate();return}
+  render();
+}
+function recent(){
+  const rec=store.get('recent',[]);
+  $('#recent').innerHTML=rec.map((r,i)=>`<button type="button" data-i="${i}">${esc(r.label)}</button>`).join('');
+}
+$('#recent').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=store.get('recent',[])[+b.dataset.i];if(r){$('#to').value=r.q||r.label;setDest(r)}});
+$('#alts').addEventListener('click',e=>{const b=e.target.closest('.alt');if(b){sel=+b.dataset.i;render();$('#verdict').scrollIntoView({behavior:'smooth',block:'nearest'})}});
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();$('#err').textContent='';document.querySelectorAll('.sug').forEach(l=>l.classList.remove('on'));
+  try{
+    const fq=$('#from').value.trim(),tq=$('#to').value.trim();
+    if(fq&&(!origin||origin.q!==fq))origin={...await geocode(fq),q:fq};
+    if(!tq){$('#to').focus();return}
+    setDest(dest&&dest.q===tq?dest:{...await geocode(tq),q:tq});
+  }catch(err){$('#err').textContent=err.message==='notfound'?'Couldn\'t find that place in NYC. Try a street address or a landmark name.':'Address lookup failed. Check your connection.'}
+});
+
+recent();
+refresh(true);
+locate();
+}
+</script>
+</body>
+</html>
