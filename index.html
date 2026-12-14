@@ -6,6 +6,11 @@
 <title>Train or bike</title>
 <meta name="description" content="Live NYC subway and Citi Bike trip planner: which train to take, when you'll arrive, and whether a Citi Bike or e-bike is faster and what it costs.">
 <meta name="theme-color" content="#0b0c0e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Train or bike">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -87,6 +92,23 @@ form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10p
 .ticks{display:flex;justify-content:space-between;font-size:13px;color:#9aa0a8;margin-top:8px;gap:10px}
 .ticks b{color:#fff;font-weight:600}
 
+#live{background:none;border:0;padding:8px 0;min-height:40px}
+#recent .pl{background:#fff;color:#0b0c0e;border-color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:6px 14px}
+#recent .pl:hover{background:#dfe3e8;color:#0b0c0e}
+#recent .pl.on{box-shadow:0 0 0 3px #0a7cff}
+#recent .pl svg{flex:none}
+.al{display:flex;gap:10px;align-items:flex-start;background:#2a2410;border:1px solid #5a4a12;color:#ffe9a8;border-radius:12px;padding:10px 14px;font-size:15px;margin-top:10px}
+.al b{color:#ffd24d;white-space:nowrap;flex:none}
+.al .bul{font-size:13px;width:20px;height:20px;margin:0 1px}
+#alerts details summary{cursor:pointer;color:#ffd24d;font-size:14px;margin-top:8px;min-height:32px}
+#sum{margin-top:22px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;border-top:1px solid #2b2e33;padding-top:16px}
+#sum[hidden]{display:none}
+#sum p{flex:1 1 320px;margin:0;color:#c9cdd2;font-size:15px}
+#sum .btns{display:flex;gap:8px}
+#sum button{background:#1c1f23;border:1px solid #3a3e44;color:#fff;border-radius:10px;padding:8px 14px;min-height:44px;font-weight:600;font-size:14px}
+#sum button:hover{border-color:#fff}
+.asst code{background:light-dark(#e9e9e5,#202327);padding:2px 6px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+.asst ul{padding-left:18px;margin:6px 0}
 /* sections */
 main section{padding-block:clamp(26px,4vw,48px)}
 main section+section{border-top:1px solid var(--line)}
@@ -184,7 +206,7 @@ footer a{color:inherit}
   <div class="wrap">
     <div class="top">
       <h1><span class="mark" aria-hidden="true"><i style="background:#ee352e"></i><i style="background:#fccc0a"></i><i style="background:#0039a6"></i><i style="background:#0a7cff"></i></span>Train or bike</h1>
-      <div id="live"><b></b><span id="liveTxt">Connecting…</span></div>
+      <button type="button" id="live" title="Refresh now"><b></b><span id="liveTxt">Connecting…</span></button>
     </div>
     <form id="f" autocomplete="off">
       <div class="field">
@@ -195,7 +217,8 @@ footer a{color:inherit}
       </div>
       <div class="field">
         <label for="to">To</label>
-        <input id="to" placeholder="Address, place or neighborhood" enterkeyhint="go">
+        <input id="to" placeholder="Address, place, Home or Work" enterkeyhint="go">
+        <button type="button" class="ico" id="swap" aria-label="Swap from and to" title="Swap from and to"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>
         <ul class="sug" id="toSug" role="listbox"></ul>
       </div>
       <button id="go" type="submit">Plan trip</button>
@@ -214,7 +237,9 @@ footer a{color:inherit}
         <p class="sub">Share your location and type a destination. You'll get the train to take, when to leave, when you'll arrive, and whether a Citi Bike or e-bike would get you there faster, with the fare.</p>
       </div>
     </div>
+    <div id="alerts"></div>
     <div id="strip"></div>
+    <div id="sum" hidden><p id="sumTxt" aria-live="polite"></p><div class="btns"><button type="button" id="copySum">Copy</button><button type="button" id="shareEta">Share ETA</button></div></div>
   </div>
 </div>
 
@@ -246,18 +271,26 @@ footer a{color:inherit}
 
   <section>
     <details class="set" id="setBox">
-      <summary>Settings: Citi Bike plan, prices, walking pace</summary>
+      <summary>Settings: Home and Work, Citi Bike plan, prices, walking pace</summary>
       <div style="padding-bottom:12px">
         <div class="seg2" role="group" aria-label="Citi Bike plan">
           <button type="button" data-plan="payg">Single ride</button>
           <button type="button" data-plan="member">Annual member</button>
         </div>
       </div>
+      <div class="grid" id="placesSet"><label>Home address<input id="homeAddr"></label><label>Work address<input id="workAddr"></label></div>
       <div class="grid" id="prices"></div>
       <p style="font-size:13px;color:var(--mute);margin:0 0 16px">Prices are approximate defaults and change from time to time; check citibikenyc.com/pricing and edit them here. Settings are saved on this device.</p>
     </details>
   </section>
 </main>
+<section class="wrap asst" id="assistant" style="border-top:1px solid var(--line);padding-block:28px">
+  <h2 style="font-size:22px">Using it with an assistant</h2>
+  <p class="lede" style="margin-bottom:8px">Open the page with a link and it plans right away. An assistant can read the summary at the top of the page, or the data block with id <code>trip-json</code>.</p>
+  <ul id="asstLinks"></ul>
+  <p class="lede" style="margin:0">Words for <code>from</code> and <code>to</code>: <code>home</code>, <code>work</code>, <code>here</code> (current location), an address, or <code>lat,lon</code>. Without <code>from</code>, the page uses your location, or Home if location isn't available.</p>
+</section>
+<script type="application/json" id="trip-json">{"status":"loading"}</script>
 <footer class="wrap">
   Live data: MTA subway GTFS-realtime feeds, Citi Bike GBFS, NYC GeoSearch for addresses, MTA subway station list from data.ny.gov. Times are estimates: walking uses street distance (about 1.3× straight line), bikes ride at about 7.5 mph (classic) and 10 mph (e-bike), plus a minute each to undock and dock.
 </footer>
@@ -419,13 +452,15 @@ async function geocode(q){
 async function reverse(p){
   try{const j=await getJSON(`${GEO}reverse?size=1&point.lat=${p.lat}&point.lon=${p.lon}`);const f=j.features?.[0];return f?.properties?.name||f?.properties?.label||''}catch{return ''}
 }
-function suggest(inp,list,onPick){
+const presets=here=>[...(here?[{key:'here',properties:{name:'Current location',label:'Current location'}}]:[]),...['home','work'].map(k=>({key:k,geometry:{coordinates:[P[k].lon,P[k].lat]},properties:{name:k==='home'?'Home':'Work',label:k==='home'?'Home':'Work',borough:P[k].addr}}))];
+function suggest(inp,list,onPick,here){
   let items=[],idx=-1,tm;
   const show=()=>{list.innerHTML=items.map((f,i)=>`<li role="option" data-i="${i}" aria-selected="${i===idx}">${esc(f.properties.name||f.properties.label)}<small>${esc([f.properties.neighbourhood,f.properties.borough].filter(Boolean).join(', '))}</small></li>`).join('');list.classList.toggle('on',items.length>0)};
   const hide=()=>{list.classList.remove('on');idx=-1};
-  const pick=i=>{const f=items[i];if(!f)return;inp.value=f.properties.label;hide();onPick({lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],label:f.properties.name||f.properties.label,q:inp.value})};
+  const pick=i=>{const f=items[i];if(!f)return;hide();if(f.key==='here'){inp.value='';locate();return}if(f.key){inp.value=f.properties.label;onPick(place(f.key));return}inp.value=f.properties.label;onPick({lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],label:f.properties.name||f.properties.label,q:inp.value})};
   inp.addEventListener('input',()=>{
     clearTimeout(tm);const q=inp.value.trim();
+    if(!q){items=presets(here);idx=-1;show();return}
     if(q.length<3){items=[];hide();return}
     tm=setTimeout(async()=>{try{const j=await getJSON(GEO+'autocomplete?size=6&text='+encodeURIComponent(q));if(inp.value.trim()!==q)return;items=j.features||[];idx=-1;show()}catch{}},220);
   });
@@ -436,6 +471,7 @@ function suggest(inp,list,onPick){
     else if(e.key==='Escape')hide();
   });
   list.addEventListener('mousedown',e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(+li.dataset.i)}});
+  inp.addEventListener('focus',()=>{if(!inp.value.trim()){items=presets(here);idx=-1;show()}});
   inp.addEventListener('blur',()=>setTimeout(hide,120));
 }
 
@@ -560,7 +596,7 @@ function render(){
     h=`<div>
       <p class="kicker">${win==='sub'?'Fastest way right now':win==='w'?'Walking is fastest, but if you ride':bikeDiff>0?`A Citi Bike ${win==='e'?'e-bike':'bike'} beats it by ${bikeDiff} min, but if you ride`:'Best train'}</p>
       <div class="headline">Take the ${o.legs.map(l=>bullet(l.tr.route)).join('<span style="font-size:.6em;color:#9aa0a8">then</span>')}</div>
-      <p class="sub"><strong>${leaveTxt}.</strong> Walk ${mins(o.walk0)} min to <strong>${esc(nm(f.tr.st[f.i].s))}</strong> and catch the ${esc(dirLabel(f))} train toward ${esc(headsign(f.tr))}, departing <strong>${fmtT(f.tr.st[f.i].d)}</strong>${o.legs.length>1?`. Switch at ${esc(nm(o.legs[1].tr.st[o.legs[1].i].s))}`:''}.</p>
+      <p class="sub"><strong id="lv" data-t="${o.leave}">${leaveTxt}.</strong> Walk ${mins(o.walk0)} min to <strong>${esc(nm(f.tr.st[f.i].s))}</strong> and catch the ${esc(dirLabel(f))} train toward ${esc(headsign(f.tr))}, departing <strong>${fmtT(f.tr.st[f.i].d)}</strong>${o.legs.length>1?`. Switch at ${esc(nm(o.legs[1].tr.st[o.legs[1].i].s))}`:''}.</p>
     </div>
     <div class="stats">
       <div><span>Arrive</span><b>${fmtT(o.arr).replace(/\s?([AP]M)/i,'<small>$1</small>')}</b></div>
@@ -574,6 +610,8 @@ function render(){
   }
   $('#verdict').innerHTML=h;
   $('#strip').innerHTML=o?strip(o,T):'';
+  renderAlerts(o);
+  summarize(o,bp,walkT,T,win);
 
   /* compare */
   const maxT=Math.max(...cands.map(c=>c.arr-T),1);
@@ -661,71 +699,202 @@ function strip(o,T){
     <div class="ticks"><span>Leave <b>${fmtT(lv)}</b></span><span>Arrive <b>${fmtT(o.arr)}</b></span></div></div>`;
 }
 
+/* ---------- home & work ---------- */
+const DEFP={home:{addr:'360 Gold Street, Brooklyn',lat:40.6929,lon:-73.9829,ok:false},work:{addr:'1166 Avenue of the Americas, New York',lat:40.7572,lon:-73.9826,ok:false}};
+const P=Object.assign(structuredClone(DEFP),store.get('places',{}));
+function place(k){return{lat:P[k].lat,lon:P[k].lon,label:k==='home'?'Home':'Work',q:k==='home'?'Home':'Work',key:k}}
+async function fixPlaces(){
+  for(const k of ['home','work'])if(!P[k].ok){try{const g=await geocode(P[k].addr);P[k].lat=g.lat;P[k].lon=g.lon;P[k].ok=true;store.set('places',P);
+    if(origin?.key===k)Object.assign(origin,place(k));if(dest?.key===k){Object.assign(dest,place(k));render()}}catch{}}
+}
+$('#homeAddr').value=P.home.addr;$('#workAddr').value=P.work.addr;
+for(const k of ['home','work'])$('#'+k+'Addr').addEventListener('change',e=>{P[k].addr=e.target.value.trim()||DEFP[k].addr;P[k].ok=false;store.set('places',P);fixPlaces()});
+async function resolve(v){
+  const k=String(v||'').trim().toLowerCase();
+  if(k==='home'||k==='work')return place(k);
+  if(!k||k==='here'||k==='me'||k==='current')return null;
+  return{...await geocode(v),q:String(v).trim()};
+}
+
+/* ---------- alerts ---------- */
+const ALERTS='https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fsubway-alerts.json';
+let alerts=[],alertsAt=0;
+async function loadAlerts(){
+  if(Date.now()-alertsAt<120000)return;
+  const j=await getJSON(prox(ALERTS));alertsAt=Date.now();
+  const tx=t=>{const tr=t?.translation||[];return(tr.find(x=>x.language==='en')||tr.find(x=>!/html/.test(x.language||''))||{}).text||''};
+  alerts=(j.entity||[]).map(e=>{const a=e.alert||{};return{
+    routes:new Set((a.informed_entity||[]).map(i=>i.route_id).filter(Boolean)),
+    head:tx(a.header_text).trim(),
+    type:a['transit_realtime.mercury_alert']?.alert_type||'Alert',
+    per:a.active_period||[]}}).filter(a=>a.head&&a.routes.size);
+}
+function activeAlerts(routes){
+  const t=now(),rs=new Set(routes);
+  const act=a=>!a.per.length||a.per.some(p=>(!p.start||p.start<=t)&&(!p.end||p.end>=t));
+  const rank=a=>/suspend|part suspend/i.test(a.type)?0:/delay/i.test(a.type)?1:/express|local|reroute|stops/i.test(a.type)?2:3;
+  return alerts.filter(a=>act(a)&&[...a.routes].some(r=>rs.has(r))).sort((a,b)=>rank(a)-rank(b));
+}
+const alertHtml=a=>`<div class="al"><b>${esc(a.type)}</b><span>${esc(a.head).replace(/\[([A-Z0-9]{1,3})\]/g,(m,r)=>bullet(r))}</span></div>`;
+function renderAlerts(o){
+  const list=o?activeAlerts(o.legs.map(l=>l.tr.route)):[];
+  plan.alerts=list;
+  $('#alerts').innerHTML=list.length?alertHtml(list[0])+(list.length>1?`<details><summary>${list.length-1} more alert${list.length>2?'s':''} for this route</summary>${list.slice(1,8).map(alertHtml).join('')}</details>`:''):'';
+}
+
+/* ---------- summary for people and assistants ---------- */
+function summarize(o,bp,walkT,T,win){
+  const W={sub:'the subway',c:'a classic Citi Bike',e:'a Citi Bike e-bike',w:'walking'};
+  const parts=[];let share='';
+  if(o){
+    const f=o.legs[0],b=f.tr.st[f.i],labs=o.legs.map(l=>rinfo(l.tr.route).lab);
+    parts.push(`Take the ${labs.join(' then the ')} train from ${nm(b.s)} (${dirLabel(f)}, toward ${headsign(f.tr)}), departing ${fmtT(b.d)}.`);
+    if(o.legs[1])parts.push(`Transfer at ${nm(o.legs[1].tr.st[o.legs[1].i].s)}.`);
+    parts.push(`${o.leave-T<=30?'Leave now':'Leave by '+fmtT(o.leave)}; arrive at ${dest.label} around ${fmtT(o.arr)}, ${mins(o.arr-T)} min door to door, fare ${money(S.fare)}.`);
+    share=`On my way. Taking the ${labs.join(' then ')} train, should arrive around ${fmtT(o.arr)}.`;
+  }else parts.push(`No train route found to ${dest.label} right now.`);
+  const bk=(n,c)=>c&&!c.na?`${n}: ${mins(c.total)} min, arrive ${fmtT(c.arr)}, about ${money(c.cost)}.`:'';
+  parts.push(bk('Classic Citi Bike',bp?.c),bk('E-bike',bp?.e),`Walking: ${mins(walkT)} min.`,`Fastest is ${W[win]}.`);
+  if(win!=='sub'&&!share){const c=win==='w'?{arr:T+walkT}:bp[win];share=`On my way, should arrive around ${fmtT(c.arr)}.`}
+  if(plan.alerts?.length)parts.push(`Service alert: ${plan.alerts[0].head}`);
+  const txt=parts.filter(Boolean).join(' ');
+  $('#sumTxt').textContent=txt;$('#sum').hidden=false;plan.share=share;plan.text=txt;
+  document.title=o?`${rinfo(o.legs[0].tr.route).lab} train · arrive ${fmtT(o.arr)}`:'Train or bike';
+  const opt=c=>c&&!c.na?{minutes:mins(c.total),arrive:fmtT(c.arr),cost_usd:+c.cost.toFixed(2),pickup:c.st.name,dropoff:c.end.name}:{available:false,reason:c?.na||'no data'};
+  $('#trip-json').textContent=JSON.stringify({
+    status:'ok',updated:new Date().toLocaleString(),from:origin.label,to:dest.label,summary:txt,fastest:W[win],
+    subway:o?{routes:o.legs.map(l=>rinfo(l.tr.route).lab),board_at:nm(o.legs[0].tr.st[o.legs[0].i].s),direction:dirLabel(o.legs[0]),toward:headsign(o.legs[0].tr),leave_by:fmtT(Math.max(T,o.leave)),departs:fmtT(o.legs[0].tr.st[o.legs[0].i].d),arrive:fmtT(o.arr),minutes:mins(o.arr-T),transfers:o.legs.length-1,fare_usd:S.fare,alerts:(plan.alerts||[]).map(a=>a.head)}:{available:false},
+    citibike_classic:opt(bp?.c),citibike_ebike:opt(bp?.e),walk:{minutes:mins(walkT),arrive:fmtT(T+walkT)}
+  },null,1);
+}
+async function copy(t,btn){try{await navigator.clipboard.writeText(t);const o=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1500)}catch{btn.textContent='Copy failed'}}
+$('#copySum').addEventListener('click',e=>copy(plan?.text||'',e.currentTarget));
+$('#shareEta').addEventListener('click',async e=>{const t=plan?.share||'';if(navigator.share){try{await navigator.share({text:t})}catch{}}else copy(t,e.currentTarget)});
+
+/* ---------- links ---------- */
+function syncURL(){
+  const v=p=>p.key||p.q||`${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  const q=new URLSearchParams();
+  if(origin&&!origin.gps)q.set('from',v(origin));
+  if(dest)q.set('to',v(dest));
+  try{history.replaceState(null,'',location.pathname+(String(q)?'?'+q:''))}catch{}
+}
+{
+  const base=location.origin+location.pathname;
+  $('#asstLinks').innerHTML=[['from=home&to=work','Home to work'],['from=work&to=home','Work to home'],['to=work','From where you are to work'],['to=home','From where you are to home']]
+    .map(([q,l])=>`<li>${l}: <a href="?${q}"><code>${esc(base)}?${q}</code></a></li>`).join('');
+}
+
 /* ---------- status + refresh ---------- */
+let lastRender=0;
+const _render=render;
+render=function(){lastRender=Date.now();_render()};
 function status(){
   const el=$('#live'),age=feedTs?Math.round(now()-feedTs):null;
   el.className=lastErr.length&&!trips.length?'err':feedTs?'on':'';
   $('#liveTxt').textContent=lastErr.length&&!trips.length?'Live data unavailable':age===null?'Connecting…':`Live · ${age<60?age+'s':Math.round(age/60)+' min'} ago`;
-  const cd=$('#cd');if(cd){const s=+cd.dataset.t-now();cd.innerHTML=s<45?'Now':`${mins(s)}<small>min</small>`}
+  const cd=$('#cd');
+  if(cd){const s=+cd.dataset.t-now();cd.innerHTML=s<45?'Now':`${mins(s)}<small>min</small>`;if(s<-20&&Date.now()-lastRender>10000)render()}
+  const lv=$('#lv');if(lv){const s=+lv.dataset.t-now();lv.textContent=s<=30?'Leave now.':`Leave in ${mins(s)} min.`}
 }
 let busy=false;
 async function refresh(force){
   if(busy||(!force&&document.hidden))return;busy=true;
   const errs=[];
   try{if(!stations)await loadStations()}catch(e){errs.push('Couldn\'t load the subway station list (data.ny.gov).')}
-  const [f,b]=await Promise.allSettled([loadFeeds(),loadBikes()]);
+  const [f,b]=await Promise.allSettled([loadFeeds(),loadBikes(),loadAlerts()]);
   if(f.status==='rejected')errs.push('Couldn\'t reach the MTA real-time feed. If this keeps happening, your browser may be blocking it: add a CORS proxy in Settings.');
   else if(f.value)errs.push(f.value+'; some lines may be missing.');
   if(b.status==='rejected')errs.push('Couldn\'t reach the Citi Bike feed.');
-  lastErr=errs;$('#err').textContent=errs.join(' ');
+  lastErr=errs;$('#err').textContent=[...errs,locNote].filter(Boolean).join(' ');
   busy=false;status();render();
 }
 setInterval(status,1000);
 setInterval(()=>refresh(),30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+$('#live').addEventListener('click',()=>refresh(true));
 
 /* ---------- inputs ---------- */
+let locNote='',watching=false;
 function locate(){
   const btn=$('#loc');
-  if(!navigator.geolocation){$('#err').textContent='Location isn\'t available in this browser; type a starting address.';return}
-  btn.classList.add('busy');
-  navigator.geolocation.getCurrentPosition(async p=>{
+  const fail=msg=>{
     btn.classList.remove('busy');
-    origin={lat:p.coords.latitude,lon:p.coords.longitude,label:'Your location'};
+    if(!origin&&dest){const k=dest.key==='home'?'work':'home';origin=place(k);$('#from').value=origin.label;locNote=`Couldn't get your location, so this starts from ${origin.label}.`;$('#err').textContent=locNote;render();syncURL()}
+    else $('#err').textContent=msg;
+  };
+  if(!navigator.geolocation){fail('Location isn\'t available in this browser; type a starting address.');return}
+  btn.classList.add('busy');
+  navigator.geolocation.getCurrentPosition(p=>{
+    btn.classList.remove('busy');locNote='';
+    origin={lat:p.coords.latitude,lon:p.coords.longitude,label:'Your location',gps:true};
     $('#from').value='';$('#from').placeholder='Current location';
-    reverse(origin).then(n=>{if(n&&origin.label==='Your location'){origin.label=n;$('#from').placeholder='Near '+n}});
-    if(dest)render();
-  },e=>{btn.classList.remove('busy');$('#err').textContent=e.code===1?'Location permission was denied. Allow it in your browser, or type a starting address.':'Couldn\'t get your location. Type a starting address.'},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+    reverse(origin).then(n=>{if(n&&origin.gps&&origin.label==='Your location'){origin.label=n;$('#from').placeholder='Near '+n;if(dest)render()}});
+    recent();if(dest){render();syncURL()}
+    if(!watching){watching=true;navigator.geolocation.watchPosition(q=>{
+      if(!origin?.gps)return;const np={lat:q.coords.latitude,lon:q.coords.longitude};
+      if(dist(np,origin)>80){origin.lat=np.lat;origin.lon=np.lon;if(dest)render()}
+    },()=>{},{enableHighAccuracy:true,maximumAge:15000})}
+  },e=>fail(e.code===1?'Location permission was denied. Allow it in your browser, or type a starting address.':'Couldn\'t get your location. Type a starting address.'),{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
 }
 $('#loc').addEventListener('click',locate);
-suggest($('#from'),$('#fromSug'),p=>{origin=p;if(dest)render()});
+suggest($('#from'),$('#fromSug'),p=>{origin=p;locNote='';recent();if(dest){render();syncURL()}},true);
 suggest($('#to'),$('#toSug'),p=>{setDest(p)});
 function setDest(p){
   dest=p;sel=0;
-  const rec=store.get('recent',[]).filter(r=>r.label!==p.label);rec.unshift(p);store.set('recent',rec.slice(0,5));
-  recent();
+  if(!p.key&&!p.gps){const rec=store.get('recent',[]).filter(r=>r.label!==p.label);rec.unshift(p);store.set('recent',rec.slice(0,5))}
+  recent();syncURL();
   if(!origin){locate();return}
   render();
 }
-function recent(){
-  const rec=store.get('recent',[]);
-  $('#recent').innerHTML=rec.map((r,i)=>`<button type="button" data-i="${i}">${esc(r.label)}</button>`).join('');
+const ICON={home:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',work:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'};
+function markPlaces(){
+  /* if you're at one of them, the other is the likely destination: put it first */
+  const atHome=origin&&dist(origin,P.home)<400,atWork=origin&&dist(origin,P.work)<400;
+  return atHome?['work','home']:atWork?['home','work']:['home','work'];
 }
-$('#recent').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=store.get('recent',[])[+b.dataset.i];if(r){$('#to').value=r.q||r.label;setDest(r)}});
+function recent(){
+  const rec=store.get('recent',[]).filter(r=>!r.key);
+  $('#recent').innerHTML=markPlaces().map(k=>`<button type="button" class="pl${dest?.key===k?' on':''}" data-p="${k}">${ICON[k]}${k==='home'?'Home':'Work'}</button>`).join('')+
+    rec.map((r,i)=>`<button type="button" data-i="${i}">${esc(r.label)}</button>`).join('');
+}
+$('#recent').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.p){const p=place(b.dataset.p);$('#to').value=p.label;setDest(p);return}
+  const r=store.get('recent',[]).filter(r=>!r.key)[+b.dataset.i];if(r){$('#to').value=r.q||r.label;setDest(r)}
+});
+$('#swap').addEventListener('click',()=>{
+  if(!dest)return;
+  const o=origin;origin=dest;dest=o||null;
+  $('#from').value=origin.gps?'':(origin.q||origin.label);
+  if(dest){if(dest.gps)dest={...dest,gps:false,q:dest.label};$('#to').value=dest.q||dest.label;sel=0;recent();syncURL();render()}
+  else{$('#to').value='';locate()}
+});
 $('#alts').addEventListener('click',e=>{const b=e.target.closest('.alt');if(b){sel=+b.dataset.i;render();$('#verdict').scrollIntoView({behavior:'smooth',block:'nearest'})}});
 $('#f').addEventListener('submit',async e=>{
   e.preventDefault();$('#err').textContent='';document.querySelectorAll('.sug').forEach(l=>l.classList.remove('on'));
   try{
     const fq=$('#from').value.trim(),tq=$('#to').value.trim();
-    if(fq&&(!origin||origin.q!==fq))origin={...await geocode(fq),q:fq};
+    if(fq&&(!origin||origin.q!==fq)){const r=await resolve(fq);if(r)origin=r;else{origin=null}}
     if(!tq){$('#to').focus();return}
-    setDest(dest&&dest.q===tq?dest:{...await geocode(tq),q:tq});
+    const d=dest&&dest.q===tq?dest:await resolve(tq);
+    if(d)setDest(d);
   }catch(err){$('#err').textContent=err.message==='notfound'?'Couldn\'t find that place in NYC. Try a street address or a landmark name.':'Address lookup failed. Check your connection.'}
 });
 
-recent();
-refresh(true);
-locate();
+/* ---------- start ---------- */
+(async()=>{
+  recent();
+  const qp=new URLSearchParams(location.search),fp=qp.get('from'),tp=qp.get('to');
+  refresh(true);
+  fixPlaces();
+  try{
+    if(fp){const r=await resolve(fp);if(r){origin=r;$('#from').value=r.q||r.label}}
+    if(tp){const r=await resolve(tp);if(r){dest=r;$('#to').value=r.q||r.label;recent()}}
+  }catch{$('#err').textContent='Couldn\'t look up a place from the link.'}
+  if(!origin)locate();
+  else if(dest)render();
+})();
 }
 </script>
 </body>
