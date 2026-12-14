@@ -292,7 +292,7 @@ footer a{color:inherit}
 </section>
 <script type="application/json" id="trip-json">{"status":"loading"}</script>
 <footer class="wrap">
-  Live data: MTA subway GTFS-realtime feeds, Citi Bike GBFS, NYC GeoSearch for addresses, Photon (OpenStreetMap) for place names, MTA subway station list from data.ny.gov. Times are estimates: walking uses street distance (about 1.3× straight line), bikes ride at about 7.5 mph (classic) and 10 mph (e-bike), plus a minute each to undock and dock.
+  Live data: MTA subway GTFS-realtime feeds, Citi Bike GBFS, NYC GeoSearch for addresses, Photon and Overpass (OpenStreetMap) for place names, MTA subway station list from data.ny.gov. Times are estimates: walking uses street distance (about 1.3× straight line), bikes ride at about 7.5 mph (classic) and 10 mph (e-bike), plus a minute each to undock and dock.
 </footer>
 
 <script>
@@ -460,18 +460,53 @@ function photonFeat(f){
   const kind=p.name&&p.osm_key!=='place'&&p.osm_key!=='highway'&&p.osm_key!=='boundary'?cap(p.osm_value):'';
   return{geometry:f.geometry,properties:{name,label:name,neighbourhood:kind,borough:p.name?addr:area}};
 }
-async function lookup(q,n){
-  const b=origin||P.home,e=encodeURIComponent(q);
-  const ph=getJSON(`${PHOTON}?q=${e}&limit=${n+5}&lang=en&lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&bbox=-74.27,40.48,-73.68,40.93`)
+/* words that describe the kind of place rather than its name */
+const KINDS={bar:'bar|pub|nightclub|biergarten',bars:'bar|pub|nightclub|biergarten',pub:'pub|bar',club:'nightclub|bar',nightclub:'nightclub|bar',lounge:'bar|nightclub',restaurant:'restaurant|fast_food|cafe',cafe:'cafe|restaurant',coffee:'cafe',pizza:'restaurant|fast_food',diner:'restaurant',hotel:'hotel',museum:'museum',theater:'theatre|cinema|arts_centre',theatre:'theatre|cinema|arts_centre',gym:'fitness_centre',park:'park'};
+const STOP=new Set(['the','nyc','ny','new','york','in','at','a']);
+function parseQ(q){
+  const w=q.toLowerCase().replace(/[^a-z0-9'&\s-]/g,' ').split(/\s+/).filter(Boolean);
+  let kind='';const core=[];
+  for(const x of w){if(KINDS[x]&&w.length>1&&!kind)kind=KINDS[x];else if(!STOP.has(x)||w.length===1)core.push(x)}
+  return{kind,core:core.join(' ')||w.join(' ')};
+}
+const norm=t=>String(t||'').toLowerCase().replace(/^the\s+/,'').replace(/[^a-z0-9]+/g,' ').trim();
+function overFeat(el){
+  const t=el.tags||{},lat=el.lat??el.center?.lat,lon=el.lon??el.center?.lon;
+  const street=t['addr:street']?(t['addr:housenumber']?t['addr:housenumber']+' ':'')+t['addr:street']:'';
+  return{geometry:{coordinates:[lon,lat]},properties:{name:t.name,label:t.name,neighbourhood:cap(t.amenity||t.shop||t.leisure||t.tourism||''),borough:street||t['addr:city']||''}};
+}
+async function overpass(core,kind){
+  const re=core.replace(/[.*+?^${}()|[\]\\"]/g,'\\$&').replace(/\s+/g,'.*');
+  const bb='(40.48,-74.27,40.93,-73.68)';
+  const sel=kind?`nwr["name"~"${re}",i]["amenity"~"^(${kind})$"]${bb};nwr["name"~"${re}",i]["leisure"~"^(${kind})$"]${bb};nwr["name"~"${re}",i]["tourism"~"^(${kind})$"]${bb};`
+    :`nwr["name"~"${re}",i]["amenity"]${bb};nwr["name"~"${re}",i]["shop"]${bb};nwr["name"~"${re}",i]["leisure"]${bb};nwr["name"~"${re}",i]["tourism"]${bb};`;
+  const j=await getJSON('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(`[out:json][timeout:10];(${sel});out center 30;`));
+  return(j.elements||[]).filter(e=>e.tags?.name&&(e.lat??e.center?.lat)).map(overFeat);
+}
+function rank(list,core,b,addrFirst){
+  const c=norm(core);
+  const score=f=>{const n=norm(f.properties.name);const m=n===c?0:n.startsWith(c)?1:n.includes(c)?2:c.split(' ').every(w=>n.includes(w))?3:5;
+    const d=f.geometry?dist(b,{lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}):0;
+    return (addrFirst&&f.src==='gs'?-10:0)+m*10+(f.properties.neighbourhood?0:2)+Math.min(d/3000,6)};
+  const seen=new Set();
+  return list.map(f=>({f,s:score(f)})).sort((a,b)=>a.s-b.s).map(x=>x.f).filter(f=>{
+    const k=norm(f.properties.name)+'|'+f.geometry.coordinates.map(v=>(+v).toFixed(3)).join();
+    if(seen.has(k))return false;seen.add(k);return true});
+}
+async function lookup(q,n,onMore){
+  const b=origin||P.home,{kind,core}=parseQ(q),addrFirst=/^\d/.test(q.trim());
+  const ph=(text,tags)=>getJSON(`${PHOTON}?q=${encodeURIComponent(text)}&limit=12&lang=en&lat=${b.lat.toFixed(4)}&lon=${b.lon.toFixed(4)}&bbox=-74.27,40.48,-73.68,40.93${tags||''}`)
     .then(j=>(j.features||[]).filter(f=>f.geometry?.coordinates).map(photonFeat)).catch(()=>[]);
-  const gs=getJSON(`${GEO}${n===1?'search':'autocomplete'}?size=${n}&text=${e}`).then(j=>j.features||[]).catch(()=>[]);
-  const [a,g]=await Promise.all([ph,gs]);
-  const seen=new Set(),out=[];
-  for(const f of /^\d/.test(q.trim())?[...g,...a]:[...a,...g]){
-    const k=(f.properties.name||'').toLowerCase()+'|'+f.geometry.coordinates.map(c=>c.toFixed(3)).join();
-    if(!seen.has(k)){seen.add(k);out.push(f)}
+  const jobs=[ph(q),getJSON(`${GEO}${n===1?'search':'autocomplete'}?size=5&text=${encodeURIComponent(q)}`).then(j=>(j.features||[]).map(f=>({...f,src:'gs'}))).catch(()=>[])];
+  if(core&&norm(core)!==norm(q))jobs.push(ph(core,kind?kind.split('|').map(k=>'&osm_tag=amenity:'+k).join(''):''));
+  let list=rank((await Promise.all(jobs)).flat(),core,b,addrFirst);
+  const good=list.some(f=>norm(f.properties.name).includes(norm(core))&&f.properties.neighbourhood);
+  if(!addrFirst&&core.length>=3&&(!good||n===1)){
+    const more=overpass(core,kind).then(o=>rank([...list,...o],core,b,addrFirst)).catch(()=>list);
+    if(n===1&&!good)list=await more;
+    else if(onMore)more.then(m=>onMore(m.slice(0,n)));
   }
-  return out.slice(0,n);
+  return list.slice(0,n);
 }
 async function reverse(p){
   try{const j=await getJSON(`${GEO}reverse?size=1&point.lat=${p.lat}&point.lon=${p.lon}`);const f=j.features?.[0];return f?.properties?.name||f?.properties?.label||''}catch{return ''}
@@ -486,7 +521,7 @@ function suggest(inp,list,onPick,here){
     clearTimeout(tm);const q=inp.value.trim();
     if(!q){items=presets(here);idx=-1;show();return}
     if(q.length<3){items=[];hide();return}
-    tm=setTimeout(async()=>{try{const r=await lookup(q,7);if(inp.value.trim()!==q)return;items=r;idx=-1;show()}catch{}},250);
+    tm=setTimeout(async()=>{try{const upd=r=>{if(inp.value.trim()!==q||!r.length)return;items=r;idx=-1;show()};upd(await lookup(q,7,upd))}catch{}},250);
   });
   inp.addEventListener('keydown',e=>{
     if(!list.classList.contains('on'))return;
