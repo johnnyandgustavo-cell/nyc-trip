@@ -200,6 +200,26 @@ footer a{color:inherit}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+#mapWrap{position:relative;margin-bottom:clamp(24px,4vw,40px)}
+#map{height:clamp(280px,42vh,420px);border-radius:16px;overflow:hidden;background:light-dark(#e9e9e5,#1a1c1f);border:1px solid var(--line);z-index:0}
+#mapWrap .fit{position:absolute;left:12px;top:12px;z-index:500;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:6px 12px;font-weight:600;font-size:14px;box-shadow:0 2px 8px #0003}
+.leaflet-tooltip.stn{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:600 13px/1.2 Inter,system-ui,sans-serif;padding:4px 8px;box-shadow:0 2px 6px #0003}
+.leaflet-tooltip.stn::before{display:none}
+.leaflet-container{font-family:Inter,system-ui,sans-serif}
+.you{width:18px;height:18px;border-radius:50%;background:#0a7cff;border:3px solid #fff;box-shadow:0 0 0 6px #0a7cff33,0 1px 4px #0006}
+.dirs{margin-top:6px}
+.dirs summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14px;min-height:32px;display:flex;align-items:center}
+.dirs ol{margin:6px 0 8px;padding-left:20px;font-size:15px}
+.dirs li{padding:3px 0;display:list-item!important}
+.dirs li::before{display:none}
+.dirs li small{color:var(--mute);margin-left:6px;font-size:13px}
+.dirs .apps{display:flex;gap:8px;flex-wrap:wrap}
+.dirs .apps a{font-size:13px;font-weight:600;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:6px 12px}
+.dirs .apps a:hover{border-color:var(--ink)}
+.dirs p{font-size:13px;color:var(--mute);margin:4px 0 8px}
+</style>
 </head>
 <body>
 <header>
@@ -251,6 +271,7 @@ footer a{color:inherit}
   </section>
 
   <section id="planSec" hidden>
+    <div id="mapWrap"><div id="map" role="img" aria-label="Map of the route"></div><button type="button" class="fit" id="fitMap">Show whole trip</button></div>
     <div class="cols">
       <div>
         <h2>Step by step</h2>
@@ -292,9 +313,10 @@ footer a{color:inherit}
 </section>
 <script type="application/json" id="trip-json">{"status":"loading"}</script>
 <footer class="wrap">
-  Live data: MTA subway GTFS-realtime feeds, Citi Bike GBFS, NYC GeoSearch for addresses, Photon and Overpass (OpenStreetMap) for place names, MTA subway station list from data.ny.gov. Times are estimates: walking uses street distance (about 1.3× straight line), bikes ride at about 7.5 mph (classic) and 10 mph (e-bike), plus a minute each to undock and dock.
+  Live data: MTA subway GTFS-realtime feeds, Citi Bike GBFS, NYC GeoSearch for addresses, Photon and Overpass (OpenStreetMap) for place names, OpenStreetMap foot routing for walking directions, map tiles by CARTO, MTA subway station list from data.ny.gov. Times are estimates: walking uses street distance (about 1.3× straight line), bikes ride at about 7.5 mph (classic) and 10 mph (e-bike), plus a minute each to undock and dock.
 </footer>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -542,8 +564,8 @@ function near(p,max=MAXWALK,lim=14){
 function route(){
   const T=now();
   const acc={},egr={};
-  for(const {s,m} of near(origin))acc[s.id]=walkSec(m);
-  for(const {s,m} of near(dest))egr[s.id]=walkSec(m);
+  for(const {s,m} of near(origin))acc[s.id]=wsec(origin,s,m);
+  for(const {s,m} of near(dest))egr[s.id]=wsec(s,dest,m);
   const L0={};for(const k in acc)L0[k]=T+acc[k]+ENTER;
   const opts=[];
 
@@ -671,6 +693,8 @@ function render(){
   $('#strip').innerHTML=o?strip(o,T):'';
   renderAlerts(o);
   summarize(o,bp,walkT,T,win);
+  drawMap(o,bp);
+  ensureWalks(o);
 
   /* compare */
   const maxT=Math.max(...cands.map(c=>c.arr-T),1);
@@ -696,13 +720,13 @@ function render(){
   if(o){
     $('#planLede').textContent=`${o.legs.length===1?'One train, no transfers':'One transfer'} · fare ${money(S.fare)} with OMNY.`;
     const f=o.legs[0];
-    let s=`<li class="walk"><div class="dot"><span class="pin"></span></div><div class="st"><b>${esc(origin.label||'Your location')}</b><span>Walk ${mins(o.walk0)} min to ${esc(nm(f.tr.st[f.i].s))}</span></div><div class="tm">${fmtT(Math.max(T,o.leave))}<small>leave</small></div></li>`;
+    let s=`<li class="walk"><div class="dot"><span class="pin"></span></div><div class="st"><b>${esc(origin.label||'Your location')}</b><span>Walk ${mins(o.walk0)} min to ${esc(nm(f.tr.st[f.i].s))}</span>${dirsHtml(origin,stById[f.tr.st[f.i].s],nm(f.tr.st[f.i].s)+' station')}</div><div class="tm">${fmtT(Math.max(T,o.leave))}<small>leave</small></div></li>`;
     o.legs.forEach((l,ix)=>{
       const b=l.tr.st[l.i],a=l.tr.st[l.j],ri=rinfo(l.tr.route);
       const later=ix===0&&o.later?.length?`<div class="next">Next ${esc(ri.lab)} trains: ${o.later.map(x=>`<em>${fmtT(x.legs[0].tr.st[x.legs[0].i].d)}</em>`).join(', ')}</div>`:'';
       s+=`<li style="--lc:${ri.c}"><div class="dot">${bullet(l.tr.route,'sm')}</div><div class="st"><b>${esc(nm(b.s))}</b><span>${esc(ri.lab)} train toward ${esc(headsign(l.tr))} (${esc(dirLabel(l))}) · ${l.j-l.i} stop${l.j-l.i>1?'s':''}, ${mins(a.a-b.d)} min</span>${later}</div><div class="tm">${fmtT(b.d)}<small>departs</small></div></li>`;
       const nxt=o.legs[ix+1];
-      s+=`<li class="${nxt?'':'walk'}"><div class="dot"><span class="pin" style="border-color:${ri.c}"></span></div><div class="st"><b>${esc(nm(a.s))}</b><span>${nxt?(nxt.tr.st[nxt.i].s===a.s?'Change trains here':`Transfer to ${esc(nm(nxt.tr.st[nxt.i].s))} platform`)+`, ${mins(nxt.tr.st[nxt.i].d-a.a)} min to the next train`:`Get off, walk ${mins(o.walk1)} min`}</span></div><div class="tm">${fmtT(a.a)}<small>arrive</small></div></li>`;
+      s+=`<li class="${nxt?'':'walk'}"><div class="dot"><span class="pin" style="border-color:${ri.c}"></span></div><div class="st"><b>${esc(nm(a.s))}</b><span>${nxt?(nxt.tr.st[nxt.i].s===a.s?'Change trains here':`Transfer to ${esc(nm(nxt.tr.st[nxt.i].s))} platform`)+`, ${mins(nxt.tr.st[nxt.i].d-a.a)} min to the next train`:`Get off, walk ${mins(o.walk1)} min`}</span>${nxt?'':dirsHtml(stById[a.s],dest,dest.label)}</div><div class="tm">${fmtT(a.a)}<small>arrive</small></div></li>`;
     });
     s+=`<li><div class="dot"><span class="pin" style="background:var(--ink)"></span></div><div class="st"><b>${esc(dest.label)}</b><span>Destination</span></div><div class="tm">${fmtT(o.arr)}<small>arrive</small></div></li>`;
     $('#steps').innerHTML=s;
@@ -741,6 +765,97 @@ function dirLabel(l){
   const lab=x.dir==='N'?s?.n:s?.s;
   return lab?lab.replace(/&/g,'and'):x.dir==='N'?'Northbound':'Southbound';
 }
+/* ---------- walking routes (OpenStreetMap foot routing) ---------- */
+const walks={},pending=new Set(),openDirs=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k)e.target.open?openDirs.add(k):openDirs.delete(k)},true);
+const wkey=(a,b)=>`${a.lat.toFixed(4)},${a.lon.toFixed(4)}>${b.lat.toFixed(4)},${b.lon.toFixed(4)}`;
+function wsec(a,b,m){const w=walks[wkey(a,b)];return w&&!w.fail?w.m/S.walk:walkSec(m)}
+async function fetchWalk(a,b){
+  const k=wkey(a,b);if(walks[k]||pending.has(k))return false;pending.add(k);
+  try{
+    const j=await getJSON(`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson&steps=true`);
+    const r=j.routes?.[0];if(!r)throw 0;
+    walks[k]={m:r.distance,line:r.geometry.coordinates.map(([x,y])=>[y,x]),steps:r.legs.flatMap(l=>l.steps)};
+  }catch{walks[k]={fail:true}}
+  pending.delete(k);return true;
+}
+async function ensureWalks(o){
+  if(!o)return;
+  const f=o.legs[0],z=o.legs.at(-1),A=stById[f.tr.st[f.i].s],B=stById[z.tr.st[z.j].s];
+  if(!A||!B)return;
+  const got=await Promise.all([fetchWalk(origin,A),fetchWalk(B,dest)]);
+  if(got.some(Boolean))render();
+}
+const ft=m=>m<160?`${Math.max(10,Math.round(m*3.28084/10)*10)} ft`:`${(m/1609.34).toFixed(1)} mi`;
+const DIRW=['north','northeast','east','southeast','south','southwest','west','northwest'];
+function stepText(st,target){
+  const t=st.maneuver?.type,m=st.maneuver?.modifier||'',n=st.name||'';
+  if(t==='depart')return`Head ${DIRW[Math.round((st.maneuver.bearing_after||0)/45)%8]}${n?' on '+n:''}`;
+  if(t==='arrive')return`Arrive at ${target}`;
+  if(t==='roundabout'||t==='rotary')return`Go around the ${t}${n?' to '+n:''}`;
+  if(m==='uturn')return'Turn around';
+  if(!m||m==='straight'||t==='new name'||t==='continue')return`Continue${n?' onto '+n:''}`;
+  return`${m.startsWith('slight')?'Bear':m.startsWith('sharp')?'Turn sharp':'Turn'} ${m.replace(/^(slight|sharp) /,'')}${n?' onto '+n:''}`;
+}
+function dirsHtml(a,b,target){
+  if(!a||!b)return'';
+  const w=walks[wkey(a,b)];
+  const apps=`<div class="apps"><a href="https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lon}&destination=${b.lat},${b.lon}&travelmode=walking">Google Maps</a><a href="https://maps.apple.com/?saddr=${a.lat},${a.lon}&daddr=${b.lat},${b.lon}&dirflg=w">Apple Maps</a></div>`;
+  const k=esc(wkey(a,b)),op=openDirs.has(wkey(a,b))?' open':'';
+  if(!w||w.fail)return`<details class="dirs" data-k="${k}"${op}><summary>Walking directions</summary><p>${w?'Directions unavailable right now; open in a maps app instead.':'Loading directions…'}</p>${apps}</details>`;
+  const steps=[];
+  for(const st of w.steps){
+    const txt=stepText(st,target);
+    if(steps.length&&st.maneuver?.type!=='arrive'&&(steps.at(-1).txt===txt||st.distance<8&&st.maneuver?.type!=='depart')){steps.at(-1).d+=st.distance;continue}
+    steps.push({txt,d:st.distance});
+  }
+  return`<details class="dirs" data-k="${k}"${op}><summary>Walking directions · ${ft(w.m)}</summary><ol>${steps.map(x=>`<li>${esc(x.txt)}${x.d>=8?`<small>${ft(x.d)}</small>`:''}</li>`).join('')}</ol><p>Station pins mark the station, not a specific entrance: follow signs to the nearest one.</p>${apps}</details>`;
+}
+
+/* ---------- map ---------- */
+let map=null,mapLayer=null,fitKey='',fitBounds=null;
+function drawMap(o,bp){
+  if(!window.L)return;
+  if(!map){
+    map=L.map('map',{zoomControl:false,attributionControl:true,scrollWheelZoom:false,tap:true});
+    const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark?'dark_all':'light_all'}/{z}/{x}/{y}{r}.png`,{maxZoom:19,subdomains:'abcd',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+    L.control.zoom({position:'bottomright'}).addTo(map);
+    mapLayer=L.layerGroup().addTo(map);
+    $('#fitMap').addEventListener('click',()=>fitBounds&&map.fitBounds(fitBounds,{padding:[36,36]}));
+  }
+  mapLayer.clearLayers();
+  const ink=getComputedStyle(document.body).color,pts=[];
+  const walkLine=(a,b)=>{if(!a||!b)return;const w=walks[wkey(a,b)];const line=w&&!w.fail?w.line:[[a.lat,a.lon],[b.lat,b.lon]];
+    L.polyline(line,{color:ink,weight:4,dashArray:'2 8',lineCap:'round',opacity:.85}).addTo(mapLayer);pts.push(...line)};
+  const stn=(s,label,c,dir='top')=>{L.circleMarker([s.lat,s.lon],{radius:8,color:c,weight:4,fillColor:'#fff',fillOpacity:1}).addTo(mapLayer).bindTooltip(label||s.name,{permanent:!!label,direction:dir,offset:dir==='top'?[0,-8]:[0,8],className:'stn'})};
+  if(o){
+    const f=o.legs[0],z=o.legs.at(-1);
+    walkLine(origin,stById[f.tr.st[f.i].s]);
+    o.legs.forEach((l,ix)=>{
+      const c=rinfo(l.tr.route).c,line=l.tr.st.slice(l.i,l.j+1).map(x=>stById[x.s]).filter(Boolean).map(s=>[s.lat,s.lon]);
+      L.polyline(line,{color:'#fff',weight:10,opacity:.9}).addTo(mapLayer);
+      L.polyline(line,{color:c,weight:6}).addTo(mapLayer);pts.push(...line);
+      for(const x of l.tr.st.slice(l.i+1,l.j)){const s=stById[x.s];if(s)L.circleMarker([s.lat,s.lon],{radius:3,color:c,weight:2,fillColor:'#fff',fillOpacity:1}).addTo(mapLayer).bindTooltip(s.name,{className:'stn'})}
+      const b=stById[l.tr.st[l.i].s],a=stById[l.tr.st[l.j].s];
+      if(b)stn(b,ix===0?`Board ${rinfo(l.tr.route).lab} at ${b.name}`:`Transfer to ${rinfo(l.tr.route).lab}`,c);
+      if(a)stn(a,ix===o.legs.length-1?`Get off at ${a.name}`:'',c,'bottom');
+      const nx=o.legs[ix+1];if(nx&&a){const b2=stById[nx.tr.st[nx.i].s];if(b2&&b2!==a)L.polyline([[a.lat,a.lon],[b2.lat,b2.lon]],{color:ink,weight:3,dashArray:'2 6'}).addTo(mapLayer)}
+    });
+    walkLine(stById[z.tr.st[z.j].s],dest);
+  }else{
+    pts.push([origin.lat,origin.lon],[dest.lat,dest.lon]);
+    for(const [b,t] of [[bp?.c?.st||bp?.e?.st,'Pick up a Citi Bike'],[bp?.end,'Dock here']])if(b)L.circleMarker([b.lat,b.lon],{radius:7,color:'#0a7cff',weight:3,fillColor:'#fff',fillOpacity:1}).addTo(mapLayer).bindTooltip(t,{permanent:true,direction:'top',className:'stn'});
+  }
+  L.marker([origin.lat,origin.lon],{icon:L.divIcon({className:'',html:'<div class="you"></div>',iconSize:[18,18],iconAnchor:[9,9]}),title:origin.label}).addTo(mapLayer);
+  L.marker([dest.lat,dest.lon],{icon:L.divIcon({className:'',html:`<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39C15 39 2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25z" fill="${ink}" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>`,iconSize:[30,40],iconAnchor:[15,39]}),title:dest.label}).addTo(mapLayer)
+    .bindTooltip(dest.label,{direction:'top',offset:[0,-38],className:'stn'});
+  pts.push([origin.lat,origin.lon],[dest.lat,dest.lon]);
+  fitBounds=L.latLngBounds(pts);
+  const k=(o?o.sig:'none')+wkey(origin,dest);
+  if(k!==fitKey){fitKey=k;requestAnimationFrame(()=>{map.invalidateSize();map.fitBounds(fitBounds,{padding:[36,36]})})}
+}
+
 function strip(o,T){
   const segs=[];
   const lv=Math.max(T,o.leave);
